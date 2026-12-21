@@ -69,8 +69,8 @@ fi
 export PATH="${HOME}/.local/bin:${PATH}"
 
 # Install GDScript lint/format tools and Python image/heightmap libraries
-PYTHON_DEPS=("gdtoolkit==4.8.0" "pillow" "numpy")
-if ! python3 -c "import gdtoolkit, PIL, numpy; from importlib.metadata import version; assert version('gdtoolkit') == '4.8.0'" >/dev/null 2>&1; then
+PYTHON_DEPS=("gdtoolkit==4.8.0" "pillow" "numpy" "scipy")
+if ! python3 -c "import gdtoolkit, PIL, numpy, scipy; from importlib.metadata import version; assert version('gdtoolkit') == '4.8.0'" >/dev/null 2>&1; then
   if python3 -c "import sysconfig, pathlib; p = pathlib.Path(sysconfig.get_path('stdlib')) / 'EXTERNALLY-MANAGED'; raise SystemExit(0 if p.exists() else 1)" 2>/dev/null; then
     python3 -m pip install --break-system-packages --no-input -q "${PYTHON_DEPS[@]}"
   else

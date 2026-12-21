@@ -10,9 +10,10 @@
 export_presets.cfg
 override.cfg
 
-# Imported source/blender backup files
+# Imported source/blender backup & intermediate numpy heightfield cache
 *.blend1
 *.blend2
+*.npz
 
 # OS / editor noise
 .DS_Store
