@@ -75,3 +75,19 @@ gdlint scripts tests
 # 6. Render 5 Forward+ Vulkan 1280x720 showcase screenshots via Lavapipe
 xvfb-run -a -s "-screen 0 1280x720x24" godot --audio-driver Dummy --rendering-driver vulkan res://tests/render_showcase.tscn
 ```
+
+## Character & Standalone Weapon Pipeline (Kasumizawa Miyu)
+
+- **Godot Runtime Assets:**
+  - `assets/models/characters/miyu/miyu_tpose.glb` — Miyu converted to a true symmetrical horizontal **T-pose Rest Pose** at unit meter scale (`165` character bones, `13` clean character meshes, `28` facial blend shapes, `Halo` positioned upright above `Head`, and all gun/trash-can/thermos props removed).
+  - `assets/models/weapons/miyu_rifle.glb` — Separately extracted RABBIT Squad sniper rifle (`1.026 m` length, `1,886` verts / `1,904` faces, `Weapon_Root` + `Wp_Band.01..09` sling armature, `2048x2048` `Weapon.png` texture).
+- **Editable Blender 4.0 Source Files (`source_art/`, excluded from Godot scan via `.gdignore`):**
+  - `source_art/characters/miyu/miyu_tpose.blend`
+  - `source_art/weapons/miyu_rifle.blend`
+- **Rebuild & Verify:**
+  ```bash
+  blender -b --python tools/process_miyu_character_and_gun.py
+  godot --headless --import --quit
+  godot --headless --script res://tests/verify_miyu_assets.gd
+  xvfb-run -a -s "-screen 0 1280x720x24" godot --audio-driver Dummy --rendering-driver vulkan res://tests/render_miyu_showcase.tscn
+  ```
