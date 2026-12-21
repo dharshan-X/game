@@ -1,0 +1,21 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+/builds/
+
+# Godot-specific temporary/export artifacts
+*.tmp
+*.log
+*.translation
+export_presets.cfg
+override.cfg
+
+# Imported source/blender backup files
+*.blend1
+*.blend2
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
