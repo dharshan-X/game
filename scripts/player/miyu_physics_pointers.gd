@@ -27,17 +27,17 @@ func probe_wall_sensors(
 
 	chest = _cast_ray(
 		player,
-		player.global_position + Vector3(0.0, 0.80, 0.0),
+		player.global_position + Vector3(0.0, 0.78, 0.0),
 		flat_dir,
 		reach
 	)
 	head = _cast_ray(
 		player,
-		player.global_position + Vector3(0.0, 1.46, 0.0),
+		player.global_position + Vector3(0.0, 1.36, 0.0),
 		flat_dir,
 		head_reach
 	)
-	ledge_top = _scan_ledge_top(player, flat_dir)
+	ledge_top = _scan_ledge_top(player, flat_dir, chest)
 
 
 func clear_wall_sensors() -> void:
@@ -114,16 +114,27 @@ func _cast_ray(
 	}
 
 
-func _scan_ledge_top(player: CharacterBody3D, into_wall: Vector3) -> Dictionary:
-	var top_start := player.global_position + into_wall * 0.66 + Vector3(0.0, 2.05, 0.0)
-	var top_end := top_start - Vector3(0.0, 1.75, 0.0)
-	var res := _cast_ray(player, top_start, Vector3.DOWN, 1.75)
-	if not bool(res["active"]):
-		return res
-	var nrm := res["normal"] as Vector3
-	if nrm.y < 0.72:
-		res["active"] = false
-	return res
+func _scan_ledge_top(
+	player: CharacterBody3D, into_wall: Vector3, chest_hit: Dictionary
+) -> Dictionary:
+	# Anchor the downward top-of-ledge scan past the actual rock face so domed boulders & sloped cliffs hit.
+	var base_xz := player.global_position
+	var offsets := [0.66, 0.95]
+	if bool(chest_hit["active"]):
+		var hp := chest_hit["pos"] as Vector3
+		base_xz = Vector3(hp.x, player.global_position.y, hp.z)
+		offsets = [0.28, 0.56]
+	var last_res := _empty_ptr()
+	for off in offsets:
+		var top_start := base_xz + into_wall * float(off) + Vector3(0.0, 2.15, 0.0)
+		var res := _cast_ray(player, top_start, Vector3.DOWN, 1.90)
+		last_res = res
+		if bool(res["active"]):
+			var nrm := res["normal"] as Vector3
+			if nrm.y >= 0.52:
+				return res
+	last_res["active"] = false
+	return last_res
 
 
 static func _empty_ptr() -> Dictionary:

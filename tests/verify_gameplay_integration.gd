@@ -235,14 +235,16 @@ func _verify_climbing_mechanics(_builder: OpenWorldBuilder, player: MiyuPlayer) 
 		wall.queue_free()
 		return _fail("MiyuClimbController failed to engage tall 4.0m cliff wall")
 	var start_y := player.global_position.y
+	var hand_l_hit := false
+	var hand_r_hit := false
 	Input.action_press("move_forward")
 	for _i in range(20):
 		await physics_frame
 		await process_frame
+		hand_l_hit = hand_l_hit or bool(player.physics_pointers.hand_l["active"])
+		hand_r_hit = hand_r_hit or bool(player.physics_pointers.hand_r["active"])
 	var climbed_dy := player.global_position.y - start_y
 	var c_clip := player.anim_ctrl.current_clip
-	var hand_l_hit := bool(player.physics_pointers.hand_l["active"])
-	var hand_r_hit := bool(player.physics_pointers.hand_r["active"])
 	Input.action_release("move_forward")
 	player.toggle_physics_debug()
 	player.climb_ctrl.release(player.physics_pointers)

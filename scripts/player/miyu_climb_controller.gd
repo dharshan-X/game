@@ -8,15 +8,17 @@ const CLIMB_SPEED := 2.15
 const CLIMB_FAST_SPEED := 2.95
 const SHIMMY_SPEED := 1.70
 const WALL_OFFSET := 0.36
-const MAX_WALL_NORMAL_Y := 0.70
-const GRAB_REACH := 0.64
-const REGRAB_COOLDOWN := 0.45
+const MAX_WALL_NORMAL_Y := 0.76
+const MAX_MANTLE_WALL_NY := 0.84
+const GRAB_REACH := 1.06
+const HEAD_GRAB_REACH := 1.38
+const REGRAB_COOLDOWN := 0.38
 
 # Ledge height thresholds relative to player's feet.
-const MANTLE_MIN_HEIGHT := 0.42
-const MANTLE_MAX_HEIGHT := 1.38
+const MANTLE_MIN_HEIGHT := 0.40
+const MANTLE_MAX_HEIGHT := 1.68
 const HANG_MIN_HEIGHT := 1.44
-const HANG_MAX_HEIGHT := 2.02
+const HANG_MAX_HEIGHT := 2.10
 const HANG_HAND_OFFSET := 1.62
 
 var is_climbing: bool = false
@@ -53,11 +55,12 @@ func try_engage(
 	if move_dir.length_squared() < 0.04 and not jump_pressed:
 		return false
 
-	pointers.probe_wall_sensors(player, probe_dir, GRAB_REACH, GRAB_REACH + 0.14)
+	pointers.probe_wall_sensors(player, probe_dir, GRAB_REACH, HEAD_GRAB_REACH)
 	if not bool(pointers.chest["active"]):
 		return false
 	var nrm := pointers.chest["normal"] as Vector3
-	if nrm.y >= MAX_WALL_NORMAL_Y or probe_dir.dot(-nrm) < 0.42:
+	var max_ny := MAX_MANTLE_WALL_NY if jump_pressed else MAX_WALL_NORMAL_Y
+	if nrm.y >= max_ny or probe_dir.dot(-nrm) < 0.30:
 		return false
 
 	var flat_n := Vector3(nrm.x, 0.0, nrm.z).normalized()
@@ -79,7 +82,16 @@ func try_engage(
 
 	# Case B: Real tall cliff/wall (BOTH chest & overhead head sensors hit solid steep rock!).
 	var head_nrm := pointers.head["normal"] as Vector3
-	if head_nrm.y >= MAX_WALL_NORMAL_Y + 0.06:
+	if nrm.y >= MAX_WALL_NORMAL_Y or head_nrm.y >= MAX_WALL_NORMAL_Y + 0.08:
+		# Tapered rock top above head height: allow mantle on Jump press instead of failing completely.
+		if jump_pressed and bool(pointers.ledge_top["active"]):
+			var top_p := pointers.ledge_top["pos"] as Vector3
+			var lift := top_p.y - player.global_position.y
+			if lift >= MANTLE_MIN_HEIGHT and lift <= MANTLE_MAX_HEIGHT:
+				wall_normal = flat_n
+				wall_slope_pitch = 0.0
+				_begin_mantle(player, top_p + Vector3(0.0, 0.06, 0.0))
+				return true
 		return false
 
 	is_climbing = true
@@ -105,7 +117,7 @@ func step_climb(
 		return _step_mantle(player, delta)
 
 	var into_wall := -wall_normal
-	pointers.probe_wall_sensors(player, into_wall, 0.88, 0.92)
+	pointers.probe_wall_sensors(player, into_wall, 1.18, 1.44)
 	var chest_ok := bool(pointers.chest["active"])
 	var head_ok := bool(pointers.head["active"])
 	var ledge_ok := bool(pointers.ledge_top["active"])

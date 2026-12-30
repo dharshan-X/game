@@ -278,8 +278,8 @@ func _physics_process(delta: float) -> void:
 	)
 	if not is_dead and not is_swimming and not climb_ctrl.is_climbing:
 		var jump_grab := _jump_buf_timer > 0.0
-		# Engage climbing only when jumping at a wall/boulder or airborne into a cliff (never sticky on flat ground).
-		var can_grab := not is_on_floor() or jump_grab
+		# Engage tall cliffs on wall push, jump, or mid-air; short boulders only mantle on jump press.
+		var can_grab := not is_on_floor() or is_on_wall() or jump_grab
 		if (move_dir.length_squared() > 0.08 or jump_grab) and can_grab:
 			if climb_ctrl.try_engage(self, physics_pointers, move_dir, _facing_yaw, jump_grab):
 				is_crouching = false
@@ -289,7 +289,7 @@ func _physics_process(delta: float) -> void:
 		elif physics_debug != null and physics_debug.visible:
 			var probe_d := Vector3(sin(_facing_yaw), 0.0, cos(_facing_yaw))
 			physics_pointers.probe_wall_sensors(
-				self, probe_d, MiyuClimbController.GRAB_REACH, MiyuClimbController.GRAB_REACH + 0.14
+				self, probe_d, MiyuClimbController.GRAB_REACH, MiyuClimbController.HEAD_GRAB_REACH
 			)
 
 	if climb_ctrl.is_climbing and not is_dead:

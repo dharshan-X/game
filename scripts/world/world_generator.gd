@@ -286,7 +286,7 @@ func generate_chunk_props(cx: int, cz: int) -> Dictionary:
 		var splat := sample_splat(wx, wz)
 		var nrm := sample_normal(wx, wz)
 		var kind := "mossy_boulder"
-		if splat.b > 0.35 or nrm.y < 0.84:
+		if splat.b > 0.30 or nrm.y < 0.86 or (wy > SEA_LEVEL + 2.2 and rng.randf() < 0.28):
 			kind = "cliff_outcrop"
 		elif wy < SEA_LEVEL + 0.85 or sample_road_mask(wx, wz) > 0.02:
 			kind = "trail_stones"
