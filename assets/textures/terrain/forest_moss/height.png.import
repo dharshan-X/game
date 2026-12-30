@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dih4s5cttodsb"
 path.bptc="res://.godot/imported/height.png-6adcab67b4a9be5188a032944da80b6e.bptc.ctex"
+path.astc="res://.godot/imported/height.png-6adcab67b4a9be5188a032944da80b6e.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/terrain/forest_moss/height.png"
-dest_files=["res://.godot/imported/height.png-6adcab67b4a9be5188a032944da80b6e.bptc.ctex"]
+dest_files=["res://.godot/imported/height.png-6adcab67b4a9be5188a032944da80b6e.bptc.ctex", "res://.godot/imported/height.png-6adcab67b4a9be5188a032944da80b6e.astc.ctex"]
 
 [params]
 

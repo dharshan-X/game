@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bsrwfjtle16lj"
 path.bptc="res://.godot/imported/roughness.png-580f0177e6e50cfae4888a9ded109f97.bptc.ctex"
+path.astc="res://.godot/imported/roughness.png-580f0177e6e50cfae4888a9ded109f97.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/terrain/grass_meadow/roughness.png"
-dest_files=["res://.godot/imported/roughness.png-580f0177e6e50cfae4888a9ded109f97.bptc.ctex"]
+dest_files=["res://.godot/imported/roughness.png-580f0177e6e50cfae4888a9ded109f97.bptc.ctex", "res://.godot/imported/roughness.png-580f0177e6e50cfae4888a9ded109f97.astc.ctex"]
 
 [params]
 

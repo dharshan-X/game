@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bvf7at3wi0gi2"
 path.s3tc="res://.godot/imported/miyu_tpose_Character_Face.png-1d78d718a0dd5b14c180afb35dbb3c47.s3tc.ctex"
+path.etc2="res://.godot/imported/miyu_tpose_Character_Face.png-1d78d718a0dd5b14c180afb35dbb3c47.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/characters/miyu/miyu_tpose_Character_Face.png"
-dest_files=["res://.godot/imported/miyu_tpose_Character_Face.png-1d78d718a0dd5b14c180afb35dbb3c47.s3tc.ctex"]
+dest_files=["res://.godot/imported/miyu_tpose_Character_Face.png-1d78d718a0dd5b14c180afb35dbb3c47.s3tc.ctex", "res://.godot/imported/miyu_tpose_Character_Face.png-1d78d718a0dd5b14c180afb35dbb3c47.etc2.ctex"]
 
 [params]
 

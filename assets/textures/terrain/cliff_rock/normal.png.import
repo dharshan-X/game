@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cnby7c52sppbb"
 path.s3tc="res://.godot/imported/normal.png-9a22880ddf2420bfa7b30c0c3d28378f.s3tc.ctex"
+path.etc2="res://.godot/imported/normal.png-9a22880ddf2420bfa7b30c0c3d28378f.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/terrain/cliff_rock/normal.png"
-dest_files=["res://.godot/imported/normal.png-9a22880ddf2420bfa7b30c0c3d28378f.s3tc.ctex"]
+dest_files=["res://.godot/imported/normal.png-9a22880ddf2420bfa7b30c0c3d28378f.s3tc.ctex", "res://.godot/imported/normal.png-9a22880ddf2420bfa7b30c0c3d28378f.etc2.ctex"]
 
 [params]
 

@@ -10,7 +10,7 @@ uniform sampler2D moss_albedo : source_color, filter_linear_mipmap_anisotropic, 
 uniform float ground_uv_scale = 0.145;
 uniform float rock_uv_scale = 0.095;
 uniform float macro_uv_scale = 0.0055;
-uniform float height_blend_sharpness = 6.5;
+uniform float height_blend_sharpness = 3.2;
 uniform float macro_tint_strength = 0.32;
 uniform float sea_level = 5.4;
 uniform vec3 beach_sand_color : source_color = vec3(0.84, 0.75, 0.54);
@@ -52,15 +52,18 @@ void fragment() {
 		r_alb = texture(rock_albedo, uv_r).rgb;
 	}
 
+	vec3 macro_col = texture(macro_tex, wp_xz * macro_uv_scale).rgb;
 	vec4 bw;
 	if (multi) {
+		// Subtle painterly edge breakup turns 2m vertex-grid trail transitions into organic brushstrokes.
+		float edge_break = (macro_col.r - 0.5) * 0.16;
 		vec4 lum = vec4(
 			dot(g_alb, vec3(0.3, 0.59, 0.11)),
-			dot(d_alb, vec3(0.3, 0.59, 0.11)),
-			dot(r_alb, vec3(0.3, 0.59, 0.11)),
+			dot(d_alb, vec3(0.3, 0.59, 0.11)) + edge_break,
+			dot(r_alb, vec3(0.3, 0.59, 0.11)) - edge_break * 0.5,
 			dot(m_alb, vec3(0.3, 0.59, 0.11))
 		);
-		vec4 score = splat * 1.35 + lum * 0.42;
+		vec4 score = splat * 1.35 + lum * 0.36;
 		float max_s = max(max(score.r, score.g), max(score.b, score.a));
 		bw = exp((score - max_s) * height_blend_sharpness) * splat * active;
 		bw /= max(bw.r + bw.g + bw.b + bw.a, 1e-5);
@@ -71,7 +74,6 @@ void fragment() {
 	vec3 albedo = g_alb * bw.r + d_alb * bw.g + r_alb * bw.b + m_alb * bw.a;
 
 	// World-repeating painterly macro variation works seamlessly across infinite coordinates.
-	vec3 macro_col = texture(macro_tex, wp_xz * macro_uv_scale).rgb;
 	float macro_mask = macro_tint_strength * (bw.r + bw.a * 0.8 + bw.g * 0.35 + bw.b * 0.25);
 	vec3 macro_norm = macro_col / max(0.55, (macro_col.r + macro_col.g + macro_col.b) * 0.3333);
 	albedo = mix(albedo, albedo * macro_norm * 1.05, macro_mask);

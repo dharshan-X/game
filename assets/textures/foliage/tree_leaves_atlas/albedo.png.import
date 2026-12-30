@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cwfeqf2mr4nuu"
 path.bptc="res://.godot/imported/albedo.png-b22f6c0be4e9d27a3bed2b276f5f9257.bptc.ctex"
+path.astc="res://.godot/imported/albedo.png-b22f6c0be4e9d27a3bed2b276f5f9257.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/foliage/tree_leaves_atlas/albedo.png"
-dest_files=["res://.godot/imported/albedo.png-b22f6c0be4e9d27a3bed2b276f5f9257.bptc.ctex"]
+dest_files=["res://.godot/imported/albedo.png-b22f6c0be4e9d27a3bed2b276f5f9257.bptc.ctex", "res://.godot/imported/albedo.png-b22f6c0be4e9d27a3bed2b276f5f9257.astc.ctex"]
 
 [params]
 

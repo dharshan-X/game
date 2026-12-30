@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dr6quqpx3ca1n"
 path.s3tc="res://.godot/imported/normal.png-46796de880a24d8c370b3c7b741d3b98.s3tc.ctex"
+path.etc2="res://.godot/imported/normal.png-46796de880a24d8c370b3c7b741d3b98.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/terrain/forest_moss/normal.png"
-dest_files=["res://.godot/imported/normal.png-46796de880a24d8c370b3c7b741d3b98.s3tc.ctex"]
+dest_files=["res://.godot/imported/normal.png-46796de880a24d8c370b3c7b741d3b98.s3tc.ctex", "res://.godot/imported/normal.png-46796de880a24d8c370b3c7b741d3b98.etc2.ctex"]
 
 [params]
 

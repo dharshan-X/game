@@ -116,8 +116,8 @@ func setup(
 	_env.tonemap_white = 5.5
 	_env.fog_enabled = true
 	_env.fog_mode = Environment.FOG_MODE_DEPTH
-	_env.fog_depth_begin = 54.0
-	_env.fog_depth_end = 116.0
+	_env.fog_depth_begin = 46.0
+	_env.fog_depth_end = 90.0
 	_env.fog_sky_affect = 0.08
 	_env.glow_enabled = false
 	world_env.environment = _env

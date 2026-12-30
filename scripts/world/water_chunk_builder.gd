@@ -3,7 +3,7 @@ extends RefCounted
 
 ## Builds lightweight wave-subdivided water meshes only for chunks containing ocean, lake, or river.
 
-const GRID_RES := 16
+const GRID_RES := 24
 
 
 static func build_water_mesh(
@@ -30,7 +30,7 @@ static func build_water_mesh(
 			var d := sea - h
 			depths[row + ix] = d
 			flows[row + ix] = gen.sample_river_mask(wx, wz)
-			if d > -0.18:
+			if d > 0.02:
 				has_water = true
 
 	if not has_water:
@@ -44,7 +44,7 @@ static func build_water_mesh(
 	vert_map.resize(side * side)
 	vert_map.fill(-1)
 
-	# Only emit water quads where at least one corner is wet or right at the shoreline margin.
+	# Only emit water quads where at least one corner or the quad center is actually submerged.
 	for iz in range(GRID_RES):
 		for ix in range(GRID_RES):
 			var i0 := iz * side + ix
@@ -52,12 +52,16 @@ static func build_water_mesh(
 			var i2 := i0 + side
 			var i3 := i2 + 1
 			if (
-				depths[i0] <= -0.30
-				and depths[i1] <= -0.30
-				and depths[i2] <= -0.30
-				and depths[i3] <= -0.30
+				depths[i0] <= 0.02
+				and depths[i1] <= 0.02
+				and depths[i2] <= 0.02
+				and depths[i3] <= 0.02
 			):
-				continue
+				var mid_d := sea - gen.sample_height(
+					ox + (float(ix) + 0.5) * step, oz + (float(iz) + 0.5) * step
+				)
+				if mid_d <= 0.02:
+					continue
 			var v0 := _ensure_vert(
 				i0, ix, iz, step, sea, depths, flows, vert_map, verts, norms, cols
 			)
@@ -108,5 +112,6 @@ static func _ensure_vert(
 	vert_map[grid_i] = vi
 	verts.append(Vector3(float(ix) * step, sea, float(iz) * step))
 	norms.append(Vector3.UP)
-	cols.append(Color(maxf(0.0, depths[grid_i]), flows[grid_i], 0.0, 1.0))
+	var d := depths[grid_i]
+	cols.append(Color(maxf(0.0, d), flows[grid_i], maxf(0.0, -d), 1.0))
 	return vi

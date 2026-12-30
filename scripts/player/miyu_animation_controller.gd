@@ -79,15 +79,21 @@ func play_clip(clip_name: String, blend: float = 0.16, speed: float = 1.0) -> vo
 		anim_player.speed_scale = speed
 		return
 	current_clip = clip_name
-	anim_player.play(clip_name, blend, speed)
+	anim_player.speed_scale = speed
+	anim_player.play(clip_name, blend, 1.0, speed < 0.0)
 
 
-func restart_clip(clip_name: String, blend: float = 0.08, speed: float = 1.0) -> void:
+func restart_clip(
+	clip_name: String, blend: float = 0.08, speed: float = 1.0, start_sec: float = 0.0
+) -> void:
 	if anim_player == null or not anim_player.has_animation(clip_name):
 		return
 	current_clip = clip_name
 	anim_player.stop()
-	anim_player.play(clip_name, blend, speed)
+	anim_player.speed_scale = speed
+	anim_player.play(clip_name, blend, 1.0, speed < 0.0)
+	if start_sec > 0.001:
+		anim_player.seek(start_sec, true)
 
 
 func is_clip_finished(clip_name: String) -> bool:

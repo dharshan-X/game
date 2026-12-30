@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://xcuchs2h748y"
 path.bptc="res://.godot/imported/albedo.png-6fb79d4355affa3ebf3475b6ee67ea15.bptc.ctex"
+path.astc="res://.godot/imported/albedo.png-6fb79d4355affa3ebf3475b6ee67ea15.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/foliage/flowers_and_fronds_atlas/albedo.png"
-dest_files=["res://.godot/imported/albedo.png-6fb79d4355affa3ebf3475b6ee67ea15.bptc.ctex"]
+dest_files=["res://.godot/imported/albedo.png-6fb79d4355affa3ebf3475b6ee67ea15.bptc.ctex", "res://.godot/imported/albedo.png-6fb79d4355affa3ebf3475b6ee67ea15.astc.ctex"]
 
 [params]
 

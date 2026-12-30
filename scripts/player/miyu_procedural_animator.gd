@@ -32,6 +32,7 @@ var _is_aiming: bool = false
 var _is_crouching: bool = false
 var _is_kneeling: bool = false
 var _is_dead: bool = false
+var _is_swimming: bool = false
 var _is_climbing: bool = false
 var _is_mantling: bool = false
 var _climb_wall_nrm: Vector3 = Vector3.FORWARD
@@ -95,6 +96,7 @@ func set_motion_state(state: Dictionary) -> void:
 	_is_crouching = bool(state.get("crouching", false))
 	_is_kneeling = bool(state.get("kneeling", false))
 	_is_dead = bool(state.get("dead", false))
+	_is_swimming = bool(state.get("swimming", false))
 	_is_climbing = bool(state.get("climbing", false))
 	_is_mantling = bool(state.get("mantling", false))
 	_climb_wall_nrm = state.get("wall_normal", Vector3.FORWARD) as Vector3
@@ -171,9 +173,10 @@ func apply_procedural_pose(delta: float) -> void:
 
 	if _is_climbing and not _is_mantling and not _is_dead:
 		_last_ik_weight = 0.0
+		var climb_moving := _clip_name == "Climb_Wall" or _clip_name == "Climb_Ladder"
 		_climb_ik.solve(
 			dt, _climb_wall_nrm, _climb_slope_pitch, _climb_at_ledge,
-			_climb_ledge_y, _char_right, _world_3d, _player_rid, _pointers
+			_climb_ledge_y, climb_moving, _char_right, _world_3d, _player_rid, _pointers
 		)
 	else:
 		_climb_ik.reset_smoothing()
@@ -227,7 +230,7 @@ func _step_springs(dt: float) -> void:
 
 
 func _apply_breathing_and_lean() -> void:
-	if _is_dead:
+	if _is_dead or _is_swimming or _is_climbing:
 		return
 	var spd_xz := Vector2(_velocity.x, _velocity.z).length()
 	var breath_w := clampf(1.0 - spd_xz / 4.0, 0.25, 1.0)
@@ -273,6 +276,13 @@ func _apply_look_and_aim(dt: float) -> void:
 
 	var want_yaw := clampf(rel_yaw, deg_to_rad(-65.0), deg_to_rad(65.0)) * look_w
 	var want_pitch := clampf(_cam_pitch, deg_to_rad(-28.0), deg_to_rad(28.0)) * look_w
+	if _is_swimming and _clip_name != "Swim_Idle":
+		# Keep head lifted over the water while swimming prone instead of dipping underwater.
+		want_yaw *= 0.40
+		want_pitch = clampf(want_pitch, deg_to_rad(0.0), deg_to_rad(16.0))
+	elif _is_climbing:
+		want_yaw *= 0.35
+		want_pitch *= 0.40
 	if aim_active:
 		want_yaw *= 0.25
 		want_pitch = 0.0
@@ -321,10 +331,11 @@ func _apply_halo_motion(dt: float) -> void:
 
 func _apply_secondary_wind_and_lag() -> void:
 	var gust := 0.65 + 0.35 * sin(_time * 1.35) + 0.20 * sin(_time * 2.95)
+	var damp_mult := 0.22 if (_is_swimming or _is_climbing) else 1.0
 	var wind_dir := wind_direction.normalized()
-	var wind_vec := wind_dir * (wind_base_strength * gust)
+	var wind_vec := wind_dir * (wind_base_strength * gust * damp_mult)
 	_last_wind_mag = wind_vec.length()
-	var force := wind_vec + _inertia
+	var force := wind_vec + _inertia * damp_mult
 	var lat := force.dot(_char_right)
 	var back_push := maxf(0.0, force.dot(-_char_fwd))
 	var vert := force.y
@@ -372,7 +383,7 @@ func _apply_secondary_wind_and_lag() -> void:
 		_rot_bone_id(_equip_bones[k], _char_fwd, -b_sway, false)
 
 	# Lower skirt hem (.04/.05 only): subtle outward breeze ripple & fall flutter, never inward.
-	if not _is_dead:
+	if not _is_dead and not _is_swimming and not _is_climbing:
 		var air_billow := clampf(-_velocity.y * 0.014, 0.0, 0.14) if not _is_grounded else 0.0
 		for entry in _skirt_hem:
 			var bid: int = entry["id"]

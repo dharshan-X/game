@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bvtysweiyt1ds"
 path.bptc="res://.godot/imported/albedo.png-ce0312116949ce08649e880b3e77017c.bptc.ctex"
+path.astc="res://.godot/imported/albedo.png-ce0312116949ce08649e880b3e77017c.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/terrain/dirt_trail/albedo.png"
-dest_files=["res://.godot/imported/albedo.png-ce0312116949ce08649e880b3e77017c.bptc.ctex"]
+dest_files=["res://.godot/imported/albedo.png-ce0312116949ce08649e880b3e77017c.bptc.ctex", "res://.godot/imported/albedo.png-ce0312116949ce08649e880b3e77017c.astc.ctex"]
 
 [params]
 

@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dld4tjvql473"
 path.bptc="res://.godot/imported/albedo.png-8cb40426667533277e4883bf7f562a04.bptc.ctex"
+path.astc="res://.godot/imported/albedo.png-8cb40426667533277e4883bf7f562a04.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/foliage/grass_blade/albedo.png"
-dest_files=["res://.godot/imported/albedo.png-8cb40426667533277e4883bf7f562a04.bptc.ctex"]
+dest_files=["res://.godot/imported/albedo.png-8cb40426667533277e4883bf7f562a04.bptc.ctex", "res://.godot/imported/albedo.png-8cb40426667533277e4883bf7f562a04.astc.ctex"]
 
 [params]
 

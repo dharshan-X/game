@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://c3148rofch5l8"
 path.bptc="res://.godot/imported/height.png-a78fce4fb1d092de4cb96ef9959ca290.bptc.ctex"
+path.astc="res://.godot/imported/height.png-a78fce4fb1d092de4cb96ef9959ca290.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/terrain/cliff_rock/height.png"
-dest_files=["res://.godot/imported/height.png-a78fce4fb1d092de4cb96ef9959ca290.bptc.ctex"]
+dest_files=["res://.godot/imported/height.png-a78fce4fb1d092de4cb96ef9959ca290.bptc.ctex", "res://.godot/imported/height.png-a78fce4fb1d092de4cb96ef9959ca290.astc.ctex"]
 
 [params]
 

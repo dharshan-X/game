@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bxs00vobj1b3p"
 path.bptc="res://.godot/imported/roughness.png-a0d6d8c06216a13f71e7ea9b0fba8d6f.bptc.ctex"
+path.astc="res://.godot/imported/roughness.png-a0d6d8c06216a13f71e7ea9b0fba8d6f.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/terrain/dirt_trail/roughness.png"
-dest_files=["res://.godot/imported/roughness.png-a0d6d8c06216a13f71e7ea9b0fba8d6f.bptc.ctex"]
+dest_files=["res://.godot/imported/roughness.png-a0d6d8c06216a13f71e7ea9b0fba8d6f.bptc.ctex", "res://.godot/imported/roughness.png-a0d6d8c06216a13f71e7ea9b0fba8d6f.astc.ctex"]
 
 [params]
 

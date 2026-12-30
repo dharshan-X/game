@@ -534,6 +534,7 @@ outline_toggle={
 3d_physics/layer_2="world_obstacles"
 3d_physics/layer_3="player"
 3d_physics/layer_4="interactables"
+3d_physics/layer_5="world_trees"
 
 [rendering]
 

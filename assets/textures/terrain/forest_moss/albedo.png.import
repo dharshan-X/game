@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://8rocdevgguhn"
 path.bptc="res://.godot/imported/albedo.png-fb9a093ecfa6cf19b6d0a284dc18aa47.bptc.ctex"
+path.astc="res://.godot/imported/albedo.png-fb9a093ecfa6cf19b6d0a284dc18aa47.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/terrain/forest_moss/albedo.png"
-dest_files=["res://.godot/imported/albedo.png-fb9a093ecfa6cf19b6d0a284dc18aa47.bptc.ctex"]
+dest_files=["res://.godot/imported/albedo.png-fb9a093ecfa6cf19b6d0a284dc18aa47.bptc.ctex", "res://.godot/imported/albedo.png-fb9a093ecfa6cf19b6d0a284dc18aa47.astc.ctex"]
 
 [params]
 

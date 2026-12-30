@@ -5,6 +5,7 @@ extends Node3D
 
 const LAYER_TERRAIN := 1
 const LAYER_OBSTACLES := 2
+const LAYER_TREES := 16
 
 var chunk_coord: Vector2i = Vector2i.ZERO
 var center_world: Vector3 = Vector3.ZERO
@@ -20,6 +21,7 @@ var _terrain_lods: Array[ArrayMesh] = []
 var _terrain_lod: int = -1
 var _terrain_body: StaticBody3D
 var _obstacle_body: StaticBody3D
+var _tree_body: StaticBody3D
 var _tree_mmis: Array[Dictionary] = []
 var _bush_mmis: Array[Dictionary] = []
 var _rock_mmis: Array[Dictionary] = []
@@ -86,6 +88,14 @@ func build(
 	_obstacle_body.physics_material_override = obstacle_phys
 	add_child(_obstacle_body)
 
+	# Keep smooth tree trunks on their own layer so player collides cleanly without wall-climbing trees.
+	_tree_body = StaticBody3D.new()
+	_tree_body.name = "TreeBody"
+	_tree_body.collision_layer = LAYER_TREES
+	_tree_body.collision_mask = 0
+	_tree_body.physics_material_override = obstacle_phys
+	add_child(_tree_body)
+
 	var local_shift := Vector3(-ox, 0.0, -oz)
 	_build_trees(props["trees"], assets["tree_lods"], local_shift)
 	_build_rocks(props["rocks"], assets["rock_lods"], assets["rock_shapes"], local_shift)
@@ -103,8 +113,10 @@ func update_lod(focus_pos: Vector3, max_chunk_dist: int, focus_chunk: Vector2i) 
 		_physics_enabled = want_phys
 		var t_layer := LAYER_TERRAIN if want_phys else 0
 		var o_layer := LAYER_OBSTACLES if want_phys else 0
+		var tr_layer := LAYER_TREES if want_phys else 0
 		_terrain_body.collision_layer = t_layer
 		_obstacle_body.collision_layer = o_layer
+		_tree_body.collision_layer = tr_layer
 
 	# Terrain LOD: 0 <= 44m, 1 <= 80m, 2 beyond.
 	var t_lod := 0 if d < 44.0 else (1 if d < 80.0 else 2)
@@ -183,7 +195,7 @@ func _build_trees(grouped: Dictionary, tree_lods: Dictionary, shift: Vector3) ->
 			var cs := CollisionShape3D.new()
 			cs.shape = cyl
 			cs.position = xf.origin + shift + Vector3(0.0, cyl.height * 0.5, 0.0)
-			_obstacle_body.add_child(cs)
+			_tree_body.add_child(cs)
 
 
 func _build_rocks(

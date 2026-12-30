@@ -18,7 +18,8 @@ const JUMP_VELOCITY := 6.8
 const DODGE_SPEED := 7.6
 const SPEED_SWIM := 3.2
 const SPEED_SWIM_FAST := 4.8
-const SWIM_DEPTH_THRESHOLD := 0.88
+const SWIM_ENTER_DEPTH := 0.90
+const SWIM_EXIT_DEPTH := 0.62
 const MAX_AMMO := 5
 
 var spawn_point: Vector3 = Vector3.ZERO
@@ -66,7 +67,7 @@ var _was_in_water: bool = false
 
 func _ready() -> void:
 	collision_layer = 4
-	collision_mask = 1 | 2
+	collision_mask = 1 | 2 | 16
 	floor_max_angle = deg_to_rad(46.0)
 	floor_snap_length = 0.35
 	safe_margin = 0.02
@@ -277,7 +278,8 @@ func _physics_process(delta: float) -> void:
 	)
 	if not is_dead and not is_swimming and not climb_ctrl.is_climbing:
 		var jump_grab := _jump_buf_timer > 0.0
-		var can_grab := not is_on_floor() or is_on_wall() or jump_grab
+		# Engage climbing only when jumping at a wall/boulder or airborne into a cliff (never sticky on flat ground).
+		var can_grab := not is_on_floor() or jump_grab
 		if (move_dir.length_squared() > 0.08 or jump_grab) and can_grab:
 			if climb_ctrl.try_engage(self, physics_pointers, move_dir, _facing_yaw, jump_grab):
 				is_crouching = false
@@ -314,10 +316,10 @@ func _physics_process(delta: float) -> void:
 
 		if is_swimming:
 			var spd_swim := Vector2(velocity.x, velocity.z).length()
-			# Prone swim floats slightly higher so head/shoulders skim cleanly above the water line.
-			var target_y := sea_level - (0.78 if spd_swim > 0.35 else 0.96)
-			var buoy := (target_y - global_position.y) * 9.5
-			velocity.y = lerpf(velocity.y, clampf(buoy, -3.5, 4.2), 1.0 - exp(-7.0 * delta))
+			# Prone swim skims the water surface while idle treads chin-high, both safely above SWIM_EXIT_DEPTH.
+			var target_y := sea_level - (0.86 if spd_swim > 0.35 else 1.08)
+			var buoy := (target_y - global_position.y) * 8.5
+			velocity.y = lerpf(velocity.y, clampf(buoy, -3.2, 3.8), 1.0 - exp(-7.0 * delta))
 		elif not is_on_floor():
 			velocity.y -= GRAVITY * delta
 		move_and_slide()
@@ -343,6 +345,7 @@ func _physics_process(delta: float) -> void:
 		"crouching": is_crouching,
 		"kneeling": is_kneeling,
 		"dead": is_dead,
+		"swimming": is_swimming,
 		"climbing": climb_ctrl.is_climbing,
 		"mantling": climb_ctrl.is_mantling,
 		"wall_normal": climb_ctrl.wall_normal,
@@ -392,8 +395,12 @@ func _apply_movement(
 		var spd_xz := Vector2(velocity.x, velocity.z).length()
 		var jclip := "Jump_Running" if spd_xz > SPEED_JOG else "Jump_Start"
 		_action_lock = jclip
-		_action_timer = 0.42
-		anim_ctrl.restart_clip(jclip, 0.08)
+		_action_timer = 0.34 if jclip == "Jump_Start" else 0.42
+		if jclip == "Jump_Start":
+			# Skip initial ground-crouch anticipation so Miyu springs upward immediately.
+			anim_ctrl.restart_clip(jclip, 0.06, 1.55, 0.14)
+		else:
+			anim_ctrl.restart_clip(jclip, 0.08, 1.15)
 		proc_anim.add_jump_impulse()
 
 	var sprinting := (
@@ -508,7 +515,14 @@ func _update_animation(
 	else:
 		rifle_rig.current_mode = MiyuRifleRig.Mode.SLING
 	rifle_rig.current_clip = clip
-	anim_ctrl.play_clip(clip, 0.14 if not _action_lock.begins_with("Dodge") else 0.08)
+	var play_spd := 1.0
+	if climb_ctrl.is_climbing:
+		play_spd = climb_ctrl.climb_anim_speed
+	elif clip == "Dodge_Roll":
+		play_spd = 2.0
+	elif clip == "Jump_Start":
+		play_spd = 1.55
+	anim_ctrl.play_clip(clip, 0.14 if not _action_lock.begins_with("Dodge") else 0.08, play_spd)
 
 	if clip == "Hit_Chest":
 		anim_ctrl.set_expression("Surprised")
@@ -583,8 +597,12 @@ func _try_dodge() -> void:
 		_dodge_dir = fwd
 	_facing_yaw = atan2(_dodge_dir.x, _dodge_dir.z) if clip == "Dodge_Roll" else _facing_yaw
 	_action_lock = clip
-	_action_timer = 0.72 if clip == "Dodge_Roll" else 0.55
-	anim_ctrl.restart_clip(clip, 0.06)
+	if clip == "Dodge_Roll":
+		_action_timer = 0.86
+		anim_ctrl.restart_clip(clip, 0.06, 2.0)
+	else:
+		_action_timer = 0.55
+		anim_ctrl.restart_clip(clip, 0.06, 1.15)
 
 
 func _trigger_hit() -> void:
@@ -664,7 +682,16 @@ func _cast_bullet_impact() -> void:
 
 func _update_water_state(delta: float) -> void:
 	water_submersion = maxf(0.0, sea_level - global_position.y)
-	is_swimming = water_submersion >= SWIM_DEPTH_THRESHOLD and not is_dead
+	if is_dead:
+		is_swimming = false
+	elif is_swimming:
+		# Hysteresis prevents prone buoyancy from ever oscillating in and out of Swim/Jump_Air.
+		if is_on_floor() and water_submersion < 0.78:
+			is_swimming = false
+		elif water_submersion < SWIM_EXIT_DEPTH:
+			is_swimming = false
+	elif water_submersion >= SWIM_ENTER_DEPTH:
+		is_swimming = true
 	is_wading = water_submersion > 0.08 and not is_swimming
 	var in_water := water_submersion > 0.08
 	physics_pointers.set_water_pointer(global_position, sea_level, in_water)

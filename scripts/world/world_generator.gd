@@ -26,8 +26,8 @@ func _init(seed_val: int = 42069) -> void:
 	world_seed = seed_val
 	_biome_noise = _make_noise(seed_val + 11, 0.0042, 2)
 	_ocean_noise = _make_noise(seed_val + 17, 0.0026, 3)
-	_river_noise = _make_noise(seed_val + 19, 0.0048, 2)
-	_river_warp = _make_noise(seed_val + 29, 0.0105, 2)
+	_river_noise = _make_noise(seed_val + 19, 0.0042, 2)
+	_river_warp = _make_noise(seed_val + 29, 0.0065, 2)
 	_hill_noise = _make_noise(seed_val + 23, 0.0115, 4)
 	_ridge_noise = _make_noise(seed_val + 37, 0.0085, 3)
 	_ridge_noise.fractal_type = FastNoiseLite.FRACTAL_RIDGED
@@ -45,8 +45,8 @@ func sample_biome_weights(wx: float, wz: float) -> Vector3:
 	var m := clampf(1.0 - absf(b) * 2.1, 0.0, 1.0)
 	var g := clampf((-b - 0.08) * 2.4, 0.0, 1.0)
 	var h := clampf((b - 0.14) * 2.6, 0.0, 1.0)
-	if origin_d < 52.0:
-		var boost := 1.0 - smoothstep(20.0, 52.0, origin_d)
+	if origin_d < 72.0:
+		var boost := 1.0 - smoothstep(22.0, 72.0, origin_d)
 		m += boost * 1.4
 		h *= (1.0 - boost * 0.8)
 	var s := maxf(m + g + h, 1e-4)
@@ -61,25 +61,34 @@ func sample_ocean_mask(wx: float, wz: float) -> float:
 		cont += (1.0 - smoothstep(22.0, 58.0, d_origin)) * 0.42
 	# Sculpt a scenic sunlit coastal bay ~65m northeast of spawn so beaches & ocean are right nearby.
 	var d_bay := Vector2(wx - 68.0, wz + 52.0).length()
-	if d_bay < 62.0:
-		cont -= (1.0 - smoothstep(20.0, 62.0, d_bay)) * 0.72
-	return smoothstep(-0.14, -0.52, cont)
+	if d_bay < 72.0:
+		cont -= (1.0 - smoothstep(22.0, 72.0, d_bay)) * 0.72
+	return smoothstep(-0.02, -0.58, cont)
+
+
+func _sample_river_fields(wx: float, wz: float) -> Vector2:
+	# Returns Vector2(channel, wide_valley) with gentle domain warp so riverbanks stay gradual.
+	var d_origin := Vector2(wx, wz).length()
+	var origin_guard := smoothstep(14.0, 38.0, d_origin)
+	var bw := sample_biome_weights(wx, wz)
+	var chan_guard := 1.0 - smoothstep(0.26, 0.56, bw.z)
+	var val_guard := 1.0 - smoothstep(0.36, 0.74, bw.z)
+	var warp_x := _river_warp.get_noise_2d(wx, wz) * 12.0
+	var warp_z := _river_warp.get_noise_2d(wx - 190.0, wz + 310.0) * 12.0
+	var r_val := absf(_river_noise.get_noise_2d(wx + warp_x, wz + warp_z))
+
+	var stream_d := absf((wx - 22.0) - sin(wz * 0.036) * 8.0)
+	var stream_fade := smoothstep(98.0, 48.0, d_origin) * origin_guard
+	var local_chan := (1.0 - smoothstep(3.2, 11.5, stream_d)) * stream_fade
+	var local_val := (1.0 - smoothstep(8.0, 26.0, stream_d)) * stream_fade
+
+	var main_chan := (1.0 - smoothstep(0.025, 0.115, r_val)) * origin_guard * chan_guard
+	var main_val := (1.0 - smoothstep(0.075, 0.340, r_val)) * origin_guard * val_guard
+	return Vector2(clampf(maxf(main_chan, local_chan), 0.0, 1.0), clampf(maxf(main_val, local_val), 0.0, 1.0))
 
 
 func sample_river_mask(wx: float, wz: float) -> float:
-	# Continuous infinite winding rivers that weave through meadows & groves toward the sea.
-	var d_origin := Vector2(wx, wz).length()
-	var origin_guard := smoothstep(14.0, 34.0, d_origin)
-	var bw := sample_biome_weights(wx, wz)
-	var peak_guard := 1.0 - smoothstep(0.52, 0.85, bw.z)
-	var warp_x := _river_warp.get_noise_2d(wx, wz) * 24.0
-	var warp_z := _river_warp.get_noise_2d(wx - 190.0, wz + 310.0) * 24.0
-	var r_val := absf(_river_noise.get_noise_2d(wx + warp_x, wz + warp_z))
-	# Add a gentle scenic stream winding past the spawn meadow into the northeast bay.
-	var stream_d := absf((wx - 22.0) - sin(wz * 0.038) * 9.0)
-	var local_stream := (1.0 - smoothstep(3.2, 8.8, stream_d)) * smoothstep(95.0, 48.0, d_origin)
-	var main_river := (1.0 - smoothstep(0.022, 0.072, r_val)) * origin_guard * peak_guard
-	return clampf(maxf(main_river, local_stream * origin_guard), 0.0, 1.0)
+	return _sample_river_fields(wx, wz).x
 
 
 func sample_water_depth(wx: float, wz: float) -> float:
@@ -120,30 +129,38 @@ func sample_height(wx: float, wz: float) -> float:
 	var bw := sample_biome_weights(wx, wz)
 	var hills := (_hill_noise.get_noise_2d(wx, wz) * 0.5 + 0.5)
 	var ridges := clampf(_ridge_noise.get_noise_2d(wx, wz) * 0.5 + 0.5, 0.0, 1.0)
-	var detail := _detail_noise.get_noise_2d(wx, wz) * 0.65
+	var detail := _detail_noise.get_noise_2d(wx, wz) * 0.55
 
-	var h_meadow := 6.0 + hills * 7.2 + detail * 0.45
-	var h_grove := 6.5 + hills * 9.0 + detail * 0.55
-	var h_highland := 10.0 + hills * 13.5 + pow(ridges, 1.35) * 16.0 + detail * 0.90
+	var h_meadow := 6.0 + hills * 6.6 + detail * 0.40
+	var h_grove := 6.4 + hills * 8.0 + detail * 0.48
+	var h_highland := 8.4 + hills * 10.4 + pow(ridges, 1.55) * 11.5 + detail * 0.72
 	var h := h_meadow * bw.x + h_grove * bw.y + h_highland * bw.z
 
-	# Carve natural winding river channels & shallow reflective valley pools.
-	var river := sample_river_mask(wx, wz)
-	if river > 0.005:
-		var bed_h := SEA_LEVEL - 1.55 + detail * 0.25
-		h = lerpf(h, bed_h, smoothstep(0.0, 0.88, river))
+	# Gently smooth trails along natural hillsides (C1 continuous, never cuts trenches or cliffs).
+	var road := sample_road_mask(wx, wz)
+	if road > 0.005:
+		var dry_road := smoothstep(SEA_LEVEL + 0.45, SEA_LEVEL + 2.2, h)
+		var h_smooth := (
+			(6.0 + hills * 6.6) * bw.x
+			+ (6.4 + hills * 8.0) * bw.y
+			+ (8.4 + hills * 9.8 + pow(ridges, 1.55) * 10.2) * bw.z
+		)
+		h = lerpf(h, h_smooth, road * dry_road * 0.55)
+
+	# Carve wide grassy river valleys first, then gentle submerged riverbeds (no vertical walls).
+	var rf := _sample_river_fields(wx, wz)
+	if rf.y > 0.005:
+		var bank_h := SEA_LEVEL + 1.45 + detail * 0.25
+		h = lerpf(h, minf(h, bank_h), smoothstep(0.0, 0.95, rf.y) * 0.88)
+	if rf.x > 0.005:
+		var bed_h := SEA_LEVEL - 1.55 + detail * 0.22
+		h = lerpf(h, bed_h, smoothstep(0.0, 0.92, rf.x))
 
 	# Carve continental oceans & sloping golden sandy beaches down to 4.2m water depth.
 	var ocean := sample_ocean_mask(wx, wz)
 	if ocean > 0.005:
-		var seabed := 1.25 + hills * 1.85 + detail * 0.35
-		h = lerpf(h, seabed, smoothstep(0.0, 0.92, ocean))
-
-	# Gently level dry dirt trails so roads feel naturally carved into hills.
-	var road := sample_road_mask(wx, wz)
-	if road > 0.01 and h > SEA_LEVEL + 0.25:
-		var flat_h := maxf(SEA_LEVEL + 0.65, 6.2 + hills * 6.8 + bw.z * 6.5)
-		h = lerpf(h, flat_h, road * 0.48)
+		var seabed := 1.25 + hills * 1.85 + detail * 0.30
+		h = lerpf(h, seabed, smoothstep(0.0, 0.94, ocean))
 	return maxf(1.0, h)
 
 
@@ -224,25 +241,27 @@ func generate_chunk_props(cx: int, cz: int) -> Dictionary:
 		"tall": [] as Array[Transform3D],
 		"wildflower": [] as Array[Transform3D],
 	}
-	var occupied: Array[Vector2] = []
+	var occupied: Array[Vector3] = []
 
-	# 1. Landmark POI setpiece if present on dry land.
+	# 1. Landmark POI setpiece if present on dry, road-clear land.
 	var poi := get_chunk_poi(cx, cz)
 	if not poi.is_empty():
 		_place_poi(poi, rng, trees, rocks, bushes, occupied)
 
-	# 2. Biome-driven trees (stay above sandy beaches and riverbanks).
-	for _i in range(7):
-		var wx := ox + rng.randf_range(3.0, CHUNK_SIZE - 3.0)
-		var wz := oz + rng.randf_range(3.0, CHUNK_SIZE - 3.0)
-		if _too_close(occupied, wx, wz, 9.2):
+	# 2. Biome-driven trees (embedded to lowest downhill root edge, zero floating or road overlap).
+	for _i in range(9):
+		var wx := ox + rng.randf_range(3.5, CHUNK_SIZE - 3.5)
+		var wz := oz + rng.randf_range(3.5, CHUNK_SIZE - 3.5)
+		if _too_close(occupied, wx, wz, 5.2):
 			continue
-		var wy := sample_height(wx, wz)
-		if wy < SEA_LEVEL + 0.95:
+		var sc := rng.randf_range(0.90, 1.26)
+		var fp := _footprint_stats(wx, wz, 0.85 * sc)
+		if float(fp["min_h"]) < SEA_LEVEL + 0.85 or float(fp["max_road"]) > 0.08:
+			continue
+		if float(fp["drop"]) > 0.68 or float(fp["min_ny"]) < 0.80:
 			continue
 		var splat := sample_splat(wx, wz)
-		var nrm := sample_normal(wx, wz)
-		if splat.g > 0.22 or splat.b > 0.42 or nrm.y < 0.78:
+		if splat.g > 0.22 or splat.b > 0.40:
 			continue
 		var bw := sample_biome_weights(wx, wz)
 		var sp := "oak"
@@ -251,21 +270,18 @@ func generate_chunk_props(cx: int, cz: int) -> Dictionary:
 			sp = "pine"
 		elif r < bw.z + bw.y:
 			sp = "birch"
-		var sc := rng.randf_range(0.90, 1.26)
-		var xf := _prop_xform(wx, wy - 0.12, wz, rng.randf_range(0.0, TAU), sc)
+		var xf := _prop_xform(wx, float(fp["min_h"]) - 0.14, wz, rng.randf_range(0.0, TAU), sc)
 		(trees[sp] as Array[Transform3D]).append(xf)
-		occupied.append(Vector2(wx, wz))
+		occupied.append(Vector3(wx, wz, 3.8))
 
-	# 3. Rocks & coastal sea-boulders (allowed right down to shallow tide edge!).
-	for _i in range(4):
-		var wx := ox + rng.randf_range(2.5, CHUNK_SIZE - 2.5)
-		var wz := oz + rng.randf_range(2.5, CHUNK_SIZE - 2.5)
-		if _too_close(occupied, wx, wz, 6.2):
+	# 3. Rocks & coastal sea-boulders (embedded cleanly at downhill footprint edge, road-clear).
+	for _i in range(8):
+		var wx := ox + rng.randf_range(3.5, CHUNK_SIZE - 3.5)
+		var wz := oz + rng.randf_range(3.5, CHUNK_SIZE - 3.5)
+		if _too_close(occupied, wx, wz, 3.4):
 			continue
 		var wy := sample_height(wx, wz)
-		if wy < SEA_LEVEL - 0.35:
-			continue
-		if sample_road_mask(wx, wz) > 0.30:
+		if wy < SEA_LEVEL - 0.25:
 			continue
 		var splat := sample_splat(wx, wz)
 		var nrm := sample_normal(wx, wz)
@@ -274,22 +290,33 @@ func generate_chunk_props(cx: int, cz: int) -> Dictionary:
 			kind = "cliff_outcrop"
 		elif wy < SEA_LEVEL + 0.85 or sample_road_mask(wx, wz) > 0.02:
 			kind = "trail_stones"
-		var sc := rng.randf_range(0.78, 1.28)
+		var sc := rng.randf_range(0.78, 1.24)
+		var rad := (2.2 if kind == "cliff_outcrop" else (1.35 if kind == "mossy_boulder" else 0.85)) * sc
+		var max_drop := 1.45 if kind == "cliff_outcrop" else (0.95 if kind == "mossy_boulder" else 0.55)
+		var fp := _footprint_stats(wx, wz, rad)
+		if float(fp["min_h"]) < SEA_LEVEL - 0.35 or float(fp["max_road"]) > 0.08:
+			continue
+		if float(fp["drop"]) > max_drop:
+			continue
 		(rocks[kind] as Array[Transform3D]).append(
-			_prop_xform(wx, wy - 0.18, wz, rng.randf_range(0.0, TAU), sc)
+			_prop_xform(wx, float(fp["min_h"]) - 0.20, wz, rng.randf_range(0.0, TAU), sc)
 		)
-		occupied.append(Vector2(wx, wz))
+		occupied.append(Vector3(wx, wz, rad + 0.65))
 
-	# 4. Bushes & wildrose thickets (dry meadow & riverbank edges).
-	for _i in range(9):
-		var wx := ox + rng.randf_range(1.5, CHUNK_SIZE - 1.5)
-		var wz := oz + rng.randf_range(1.5, CHUNK_SIZE - 1.5)
-		var wy := sample_height(wx, wz)
-		if wy < SEA_LEVEL + 0.65:
+	# 4. Bushes & wildrose thickets (grounded to downhill edge, never inside rocks or on roads).
+	for _i in range(11):
+		var wx := ox + rng.randf_range(2.0, CHUNK_SIZE - 2.0)
+		var wz := oz + rng.randf_range(2.0, CHUNK_SIZE - 2.0)
+		var sc := rng.randf_range(0.86, 1.26)
+		if _too_close(occupied, wx, wz, 0.95 * sc):
+			continue
+		var fp := _footprint_stats(wx, wz, 0.80 * sc)
+		if float(fp["min_h"]) < SEA_LEVEL + 0.55 or float(fp["max_road"]) > 0.08:
+			continue
+		if float(fp["drop"]) > 0.42 or float(fp["min_ny"]) < 0.80:
 			continue
 		var splat := sample_splat(wx, wz)
-		var nrm := sample_normal(wx, wz)
-		if splat.g > 0.28 or splat.b > 0.38 or nrm.y < 0.78:
+		if splat.g > 0.26 or splat.b > 0.36:
 			continue
 		var bw := sample_biome_weights(wx, wz)
 		var sp := "lush_shrub"
@@ -298,17 +325,18 @@ func generate_chunk_props(cx: int, cz: int) -> Dictionary:
 			sp = "wildrose"
 		elif roll < 0.68:
 			sp = "fern_thicket"
-		var sc := rng.randf_range(0.86, 1.30)
 		(bushes[sp] as Array[Transform3D]).append(
-			_prop_xform(wx, wy - 0.06, wz, rng.randf_range(0.0, TAU), sc)
+			_prop_xform(wx, float(fp["min_h"]) - 0.08, wz, rng.randf_range(0.0, TAU), sc)
 		)
 
-	# 5. Painterly grass & wildflower tufts (never underwater or on bare sand beaches).
+	# 5. Painterly grass & wildflower tufts (never underwater, on roads, or inside boulders).
 	for _i in range(300):
 		var wx := ox + rng.randf_range(0.2, CHUNK_SIZE - 0.2)
 		var wz := oz + rng.randf_range(0.2, CHUNK_SIZE - 0.2)
 		var wy := sample_height(wx, wz)
-		if wy < SEA_LEVEL + 0.55:
+		if wy < SEA_LEVEL + 0.55 or sample_road_mask(wx, wz) > 0.12:
+			continue
+		if _too_close(occupied, wx, wz, 0.10):
 			continue
 		var splat := sample_splat(wx, wz)
 		if splat.g > 0.28 or splat.b > 0.30 or (splat.r + splat.a) < 0.44:
@@ -323,7 +351,7 @@ func generate_chunk_props(cx: int, cz: int) -> Dictionary:
 		var yaw := rng.randf_range(0.0, TAU)
 		var sc := rng.randf_range(0.95, 1.46) * (0.84 + 0.32 * clump)
 		var basis := _aligned_basis(up_dir, yaw).scaled(Vector3.ONE * sc)
-		var xf := Transform3D(basis, Vector3(wx, wy - 0.02, wz))
+		var xf := Transform3D(basis, Vector3(wx, wy - 0.03, wz))
 
 		var f_patch := _flower_noise.get_noise_2d(wx, wz)
 		if f_patch > 0.16 and rng.randf() < 0.40:
@@ -342,40 +370,80 @@ func _place_poi(
 	trees: Dictionary,
 	rocks: Dictionary,
 	bushes: Dictionary,
-	occupied: Array[Vector2]
+	occupied: Array[Vector3]
 ) -> void:
 	var c: Vector2 = poi["pos"]
 	var kind := String(poi["kind"])
-	var cy := sample_height(c.x, c.y)
-	occupied.append(c)
+	var c_fp := _footprint_stats(c.x, c.y, 1.4)
+	if float(c_fp["min_h"]) < SEA_LEVEL + 0.85 or float(c_fp["max_road"]) > 0.08:
+		return
+	if float(c_fp["drop"]) > 1.15:
+		return
+	occupied.append(Vector3(c.x, c.y, 3.6))
 	if kind == "oak_sanctuary":
 		(trees["oak"] as Array[Transform3D]).append(
-			_prop_xform(c.x, cy - 0.15, c.y, rng.randf() * TAU, 1.38)
+			_prop_xform(c.x, float(c_fp["min_h"]) - 0.16, c.y, rng.randf() * TAU, 1.38)
 		)
 		for k in range(3):
 			var a := float(k) * (TAU / 3.0) + 0.4
 			var sx := c.x + cos(a) * 4.8
 			var sz := c.y + sin(a) * 4.8
+			var s_fp := _footprint_stats(sx, sz, 0.9)
+			if float(s_fp["min_h"]) < SEA_LEVEL + 0.4 or float(s_fp["max_road"]) > 0.08 or float(s_fp["drop"]) > 0.60:
+				continue
 			(rocks["trail_stones"] as Array[Transform3D]).append(
-				_prop_xform(sx, sample_height(sx, sz) - 0.12, sz, a, 0.95)
+				_prop_xform(sx, float(s_fp["min_h"]) - 0.18, sz, a, 0.95)
 			)
+			occupied.append(Vector3(sx, sz, 1.4))
 	elif kind == "boulder_overlook":
-		(rocks["cliff_outcrop"] as Array[Transform3D]).append(
-			_prop_xform(c.x, cy - 0.25, c.y, rng.randf() * TAU, 1.35)
-		)
-		var px := c.x + 4.5
-		var pz := c.y - 3.2
-		(trees["pine"] as Array[Transform3D]).append(
-			_prop_xform(px, sample_height(px, pz) - 0.12, pz, 1.1, 1.22)
-		)
+		var r_fp := _footprint_stats(c.x, c.y, 2.8)
+		if float(r_fp["drop"]) <= 1.45 and float(r_fp["max_road"]) <= 0.08:
+			(rocks["cliff_outcrop"] as Array[Transform3D]).append(
+				_prop_xform(c.x, float(r_fp["min_h"]) - 0.25, c.y, rng.randf() * TAU, 1.25)
+			)
+			occupied.append(Vector3(c.x, c.y, 3.2))
+		var px := c.x + 4.8
+		var pz := c.y - 3.4
+		var p_fp := _footprint_stats(px, pz, 0.85)
+		if float(p_fp["min_h"]) >= SEA_LEVEL + 0.85 and float(p_fp["max_road"]) <= 0.08 and float(p_fp["drop"]) <= 0.72:
+			(trees["pine"] as Array[Transform3D]).append(
+				_prop_xform(px, float(p_fp["min_h"]) - 0.14, pz, 1.1, 1.20)
+			)
+			occupied.append(Vector3(px, pz, 3.5))
 	else:
 		for k in range(3):
 			var a := float(k) * (TAU / 3.0)
 			var bx := c.x + cos(a) * 3.6
 			var bz := c.y + sin(a) * 3.6
+			var b_fp := _footprint_stats(bx, bz, 0.9)
+			if float(b_fp["min_h"]) < SEA_LEVEL + 0.55 or float(b_fp["max_road"]) > 0.08 or float(b_fp["drop"]) > 0.45:
+				continue
 			(bushes["wildrose"] as Array[Transform3D]).append(
-				_prop_xform(bx, sample_height(bx, bz) - 0.05, bz, a, 1.25)
+				_prop_xform(bx, float(b_fp["min_h"]) - 0.08, bz, a, 1.22)
 			)
+
+
+func _footprint_stats(wx: float, wz: float, radius: float) -> Dictionary:
+	var min_h := sample_height(wx, wz)
+	var max_h := min_h
+	var max_road := sample_road_mask(wx, wz)
+	var min_ny := sample_normal(wx, wz).y
+	for k in range(6):
+		var a := float(k) * (TAU / 6.0)
+		var sx := wx + cos(a) * radius
+		var sz := wz + sin(a) * radius
+		var sh := sample_height(sx, sz)
+		min_h = minf(min_h, sh)
+		max_h = maxf(max_h, sh)
+		max_road = maxf(max_road, sample_road_mask(sx, sz))
+		min_ny = minf(min_ny, sample_normal(sx, sz).y)
+	return {
+		"min_h": min_h,
+		"max_h": max_h,
+		"drop": max_h - min_h,
+		"max_road": max_road,
+		"min_ny": min_ny,
+	}
 
 
 func _hash_chunk(cx: int, cz: int, salt: int) -> int:
@@ -383,12 +451,12 @@ func _hash_chunk(cx: int, cz: int, salt: int) -> int:
 	return absi(h)
 
 
-func _too_close(pts: Array[Vector2], x: float, z: float, min_d: float) -> bool:
-	var d2 := min_d * min_d
+func _too_close(pts: Array[Vector3], x: float, z: float, extra_r: float) -> bool:
 	for p in pts:
+		var lim := p.z + extra_r
 		var dx := p.x - x
 		var dz := p.y - z
-		if dx * dx + dz * dz < d2:
+		if dx * dx + dz * dz < lim * lim:
 			return true
 	return false
 

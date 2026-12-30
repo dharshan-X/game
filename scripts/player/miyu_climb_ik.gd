@@ -51,6 +51,7 @@ func solve(
 	slope_pitch: float,
 	at_ledge_lip: bool,
 	ledge_lip_y: float,
+	is_moving: bool,
 	char_right: Vector3,
 	world_3d: World3D,
 	exclude_rid: RID,
@@ -60,11 +61,14 @@ func solve(
 		return
 	var space := world_3d.direct_space_state
 	var into_wall := -wall_normal.normalized()
-	var sm := 1.0 - exp(-18.0 * clampf(delta, 0.001, 0.05))
+	var sm := 1.0 - exp(-15.0 * clampf(delta, 0.001, 0.05))
+	# Keep IK light during active climbing swings so hands reach naturally instead of scraping rock.
+	var hand_blend := 0.36 if is_moving else 0.82
+	var foot_blend := 0.32 if is_moving else 0.72
 
 	# Gently pitch hips forward so torso hugs sloped cliff faces instead of floating upright.
 	if _hips_id >= 0 and absf(slope_pitch) > 0.02:
-		_apply_world_rot(_hips_id, Basis(char_right.normalized(), -slope_pitch * 0.65))
+		_apply_world_rot(_hips_id, Basis(char_right.normalized(), -slope_pitch * 0.55))
 
 	# 1. Pin both hands onto the real rock face or exact ledge lip edge.
 	for arm in _arms:
@@ -95,7 +99,9 @@ func solve(
 		else:
 			arm["smooth_pos"] = (arm["smooth_pos"] as Vector3).lerp(target, sm)
 
-		var solved_t := arm["smooth_pos"] as Vector3
+		var solved_t := hand_w.lerp(arm["smooth_pos"] as Vector3, hand_blend)
+		if solved_t.distance_to(hand_w) > 0.24:
+			solved_t = hand_w + (solved_t - hand_w).normalized() * 0.24
 		if pointers != null:
 			pointers.set_hand_contact(side, start, end_p, true, h_pos, h_nrm)
 
@@ -126,7 +132,9 @@ func solve(
 		else:
 			leg["smooth_pos"] = (leg["smooth_pos"] as Vector3).lerp(target, sm)
 
-		var solved_t := leg["smooth_pos"] as Vector3
+		var solved_t := foot_w.lerp(leg["smooth_pos"] as Vector3, foot_blend)
+		if solved_t.distance_to(foot_w) > 0.24:
+			solved_t = foot_w + (solved_t - foot_w).normalized() * 0.24
 		if pointers != null:
 			pointers.set_foot_contact(side, start, end_p, true, h_pos, h_nrm)
 

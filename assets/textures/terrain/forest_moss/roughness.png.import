@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://csehylxktfo2l"
 path.bptc="res://.godot/imported/roughness.png-1af6b9cddb8f7a41c6e3fac31d4c3042.bptc.ctex"
+path.astc="res://.godot/imported/roughness.png-1af6b9cddb8f7a41c6e3fac31d4c3042.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/terrain/forest_moss/roughness.png"
-dest_files=["res://.godot/imported/roughness.png-1af6b9cddb8f7a41c6e3fac31d4c3042.bptc.ctex"]
+dest_files=["res://.godot/imported/roughness.png-1af6b9cddb8f7a41c6e3fac31d4c3042.bptc.ctex", "res://.godot/imported/roughness.png-1af6b9cddb8f7a41c6e3fac31d4c3042.astc.ctex"]
 
 [params]
 

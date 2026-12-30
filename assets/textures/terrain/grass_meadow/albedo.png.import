@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://chqjyn5soseag"
 path.bptc="res://.godot/imported/albedo.png-72a089b816d8e24b1acf30f7932ccc49.bptc.ctex"
+path.astc="res://.godot/imported/albedo.png-72a089b816d8e24b1acf30f7932ccc49.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/terrain/grass_meadow/albedo.png"
-dest_files=["res://.godot/imported/albedo.png-72a089b816d8e24b1acf30f7932ccc49.bptc.ctex"]
+dest_files=["res://.godot/imported/albedo.png-72a089b816d8e24b1acf30f7932ccc49.bptc.ctex", "res://.godot/imported/albedo.png-72a089b816d8e24b1acf30f7932ccc49.astc.ctex"]
 
 [params]
 

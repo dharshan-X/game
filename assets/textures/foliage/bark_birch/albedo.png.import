@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://j8mfesmv00t3"
 path.bptc="res://.godot/imported/albedo.png-c4c5614a9ef8695204c14de9b3c49e59.bptc.ctex"
+path.astc="res://.godot/imported/albedo.png-c4c5614a9ef8695204c14de9b3c49e59.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/foliage/bark_birch/albedo.png"
-dest_files=["res://.godot/imported/albedo.png-c4c5614a9ef8695204c14de9b3c49e59.bptc.ctex"]
+dest_files=["res://.godot/imported/albedo.png-c4c5614a9ef8695204c14de9b3c49e59.bptc.ctex", "res://.godot/imported/albedo.png-c4c5614a9ef8695204c14de9b3c49e59.astc.ctex"]
 
 [params]
 

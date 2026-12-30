@@ -26,6 +26,7 @@ var wall_normal: Vector3 = Vector3.FORWARD
 var wall_slope_pitch: float = 0.0
 var ledge_lip_y: float = 0.0
 var climb_clip: String = "Climb_Idle"
+var climb_anim_speed: float = 1.0
 
 var _cooldown: float = 0.0
 var _mantle_start: Vector3 = Vector3.ZERO
@@ -182,10 +183,16 @@ func step_climb(
 	var move_mag := Vector2(input_vec.x, climb_up_in).length()
 	if move_mag > 0.18:
 		climb_clip = "Climb_Wall"
+		if climb_up_in < -0.20:
+			climb_anim_speed = -0.95
+		else:
+			climb_anim_speed = 1.30 if sprinting else 1.05
 	elif at_ledge_lip:
 		climb_clip = "Ledge_Hang"
+		climb_anim_speed = 1.0
 	else:
 		climb_clip = "Climb_Idle"
+		climb_anim_speed = 1.0
 
 	return {"facing_yaw": atan2(into_wall.x, into_wall.z), "exited": false}
 
@@ -222,10 +229,12 @@ func _begin_mantle(player: CharacterBody3D, target_pos: Vector3) -> void:
 	var lift := target_pos.y - _mantle_start.y
 	if lift > 1.30:
 		climb_clip = "Ledge_Climb_Up"
-		_mantle_dur = 0.82
+		_mantle_dur = 1.15
+		climb_anim_speed = 1.22
 	else:
 		climb_clip = "Climb_Mantle"
-		_mantle_dur = 0.54
+		_mantle_dur = 0.62
+		climb_anim_speed = 1.0
 	player.velocity = Vector3.ZERO
 
 

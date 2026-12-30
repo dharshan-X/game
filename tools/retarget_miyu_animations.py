@@ -65,7 +65,7 @@ CLIP_MANIFEST: list[tuple[str, str, str, bool]] = [
     ("swim-2.glb", "Swim_Fast", "Swim", True),
     ("climb-wall.glb", "Climb_Wall", "Climb", True),
     ("climb-ladder.glb", "Climb_Ladder", "Climb", True),
-    ("ladder-idle.glb", "Climb_Idle", "Climb", True),
+    ("climb-ladder.glb", "Climb_Idle", "Climb", True),
     ("ledge-hang.glb", "Ledge_Hang", "Climb", True),
     ("ledge-climb-up.glb", "Ledge_Climb_Up", "Climb", False),
     ("climbup-1m-rm.glb", "Climb_Mantle", "Climb", False),
@@ -267,6 +267,219 @@ def _ease_crouch_clip(
         hips_pb.keyframe_insert("location", frame=f)
 
 
+def _apply_world_rot_delta(
+    arm: bpy.types.Object,
+    dst_rest: dict[str, Matrix],
+    bone_name: str,
+    world_delta: Matrix,
+    prev_quats: dict[str, Quaternion],
+) -> None:
+    """Apply an incremental world-space rotation to a pose bone cleanly."""
+    pb = arm.pose.bones[bone_name]
+    cur_world_rot = pb.matrix.to_3x3()
+    target_world_rot = world_delta @ cur_world_rot
+    pb.rotation_quaternion = _keep_world_rot(arm, dst_rest, bone_name, target_world_rot, prev_quats)
+
+
+def _polish_swim_clip(
+    dst_arm: bpy.types.Object,
+    dst_rest: dict[str, Matrix],
+    clip_name: str,
+    n_frames: int,
+    scene: bpy.types.Scene,
+    depsgraph: bpy.types.Depsgraph,
+) -> None:
+    """Fix Swim_Idle T-pose stiffness and lift Neck/Head on prone swim so Miyu looks forward."""
+    prev_quats: dict[str, Quaternion] = {}
+    if clip_name in ("Swim_Forward", "Swim_Fast"):
+        neck_up = Matrix.Rotation(math.radians(-11.0), 3, "X")
+        head_up = Matrix.Rotation(math.radians(-19.0), 3, "X")
+        for f in range(n_frames):
+            scene.frame_set(f)
+            depsgraph.update()
+            _apply_world_rot_delta(dst_arm, dst_rest, "Neck", neck_up, prev_quats)
+            dst_arm.pose.bones["Neck"].keyframe_insert("rotation_quaternion", frame=f)
+            depsgraph.update()
+            _apply_world_rot_delta(dst_arm, dst_rest, "Head", head_up, prev_quats)
+            dst_arm.pose.bones["Head"].keyframe_insert("rotation_quaternion", frame=f)
+    elif clip_name == "Swim_Idle":
+        # Relax horizontal T-pose arms into natural relaxed water-treading sweeps.
+        ua_l_rot = Matrix.Rotation(math.radians(-20.0), 3, "Z") @ Matrix.Rotation(math.radians(24.0), 3, "Y")
+        ua_r_rot = Matrix.Rotation(math.radians(20.0), 3, "Z") @ Matrix.Rotation(math.radians(-24.0), 3, "Y")
+        la_l_rot = Matrix.Rotation(math.radians(-18.0), 3, "Z")
+        la_r_rot = Matrix.Rotation(math.radians(18.0), 3, "Z")
+        for f in range(n_frames):
+            scene.frame_set(f)
+            depsgraph.update()
+            for bn, rmat in (
+                ("UpperArm_L", ua_l_rot),
+                ("UpperArm_R", ua_r_rot),
+            ):
+                _apply_world_rot_delta(dst_arm, dst_rest, bn, rmat, prev_quats)
+                dst_arm.pose.bones[bn].keyframe_insert("rotation_quaternion", frame=f)
+            depsgraph.update()
+            for bn, rmat in (
+                ("LowerArm_L", la_l_rot),
+                ("LowerArm_R", la_r_rot),
+            ):
+                _apply_world_rot_delta(dst_arm, dst_rest, bn, rmat, prev_quats)
+                dst_arm.pose.bones[bn].keyframe_insert("rotation_quaternion", frame=f)
+
+
+def _polish_climb_wall(
+    dst_arm: bpy.types.Object,
+    dst_rest: dict[str, Matrix],
+    n_frames: int,
+    scene: bpy.types.Scene,
+    depsgraph: bpy.types.Depsgraph,
+) -> None:
+    """Ease extreme high-knee leg flexion and forward hip pitch so skirt drapes cleanly on walls."""
+    hips_pb = dst_arm.pose.bones["Hips"]
+    hips_rest_rot = dst_rest["Hips"].to_3x3()
+    prev_quats: dict[str, Quaternion] = {}
+    for f in range(n_frames):
+        scene.frame_set(f)
+        depsgraph.update()
+        hips_delta = hips_pb.matrix.to_3x3() @ hips_rest_rot.inverted()
+        up_w = hips_delta @ Vector((0.0, 0.0, 1.0))
+        pitch_fwd = math.atan2(-up_w.y, max(1e-4, up_w.z))
+        excess = max(0.0, pitch_fwd - math.radians(14.0))
+        if excess > 0.001:
+            unpitch = Matrix.Rotation(-excess * 0.42, 3, "X")
+            new_hips_rot = unpitch @ hips_pb.matrix.to_3x3()
+            qh = (hips_rest_rot.inverted() @ new_hips_rot).to_quaternion().normalized()
+            prev_h = prev_quats.get("Hips")
+            if prev_h is not None and prev_h.dot(qh) < 0.0:
+                qh = -qh
+            prev_quats["Hips"] = qh
+            hips_pb.rotation_quaternion = qh
+            hips_pb.keyframe_insert("rotation_quaternion", frame=f)
+
+        for bn, keep_w in (("UpperLeg_L", 0.78), ("UpperLeg_R", 0.78)):
+            pb = dst_arm.pose.bones[bn]
+            q = _slerp_toward_rest(pb.rotation_quaternion, keep_w)
+            prev = prev_quats.get(bn)
+            if prev is not None and prev.dot(q) < 0.0:
+                q = -q
+            prev_quats[bn] = q
+            pb.rotation_quaternion = q
+            pb.keyframe_insert("rotation_quaternion", frame=f)
+
+
+def _synthesize_climb_idle(
+    dst_arm: bpy.types.Object,
+    dst_rest: dict[str, Matrix],
+    n_frames: int,
+    scene: bpy.types.Scene,
+    depsgraph: bpy.types.Depsgraph,
+) -> None:
+    """Turn frame 0 of Climb_Ladder into a balanced two-handed wall-cling idle with subtle breath."""
+    scene.frame_set(0)
+    depsgraph.update()
+    base_quats = {
+        pb.name: pb.rotation_quaternion.copy()
+        for pb in dst_arm.pose.bones
+        if pb.name in dst_rest
+    }
+    hips_pb = dst_arm.pose.bones["Hips"]
+    hips_rest_inv = dst_rest["Hips"].inverted()
+    base_hips_w = hips_pb.matrix.translation.copy()
+    base_hips_w.x = 0.0
+    prev_quats: dict[str, Quaternion] = {}
+
+    # Lift arms slightly higher into a natural wall-cling grip and add serene breathing sway.
+    for f in range(n_frames):
+        phase = (float(f) / float(max(1, n_frames - 1))) * math.tau
+        breath = math.sin(phase)
+        sway = math.sin(phase * 0.5)
+        for bn, q0 in base_quats.items():
+            dst_arm.pose.bones[bn].rotation_quaternion = q0.copy()
+
+        w_pos = base_hips_w + Vector((sway * 0.006, 0.0, breath * 0.012))
+        hips_pb.location = (hips_rest_inv @ Matrix.Translation(w_pos)).translation
+        hips_pb.keyframe_insert("location", frame=f)
+        depsgraph.update()
+
+        _apply_world_rot_delta(
+            dst_arm, dst_rest, "Spine", Matrix.Rotation(breath * math.radians(1.6), 3, "X"), prev_quats
+        )
+        _apply_world_rot_delta(
+            dst_arm, dst_rest, "Chest", Matrix.Rotation(breath * math.radians(1.8), 3, "X"), prev_quats
+        )
+        depsgraph.update()
+        # Slightly raise both hands toward shoulder/brow wall-hold height.
+        _apply_world_rot_delta(
+            dst_arm, dst_rest, "UpperArm_L", Matrix.Rotation(math.radians(-16.0), 3, "X"), prev_quats
+        )
+        _apply_world_rot_delta(
+            dst_arm, dst_rest, "UpperArm_R", Matrix.Rotation(math.radians(-16.0), 3, "X"), prev_quats
+        )
+        for bn in base_quats:
+            dst_arm.pose.bones[bn].keyframe_insert("rotation_quaternion", frame=f)
+
+
+def _strip_mantle_root_motion(
+    dst_arm: bpy.types.Object,
+    dst_rest: dict[str, Matrix],
+    n_frames: int,
+    scene: bpy.types.Scene,
+    depsgraph: bpy.types.Depsgraph,
+) -> None:
+    """Remove net linear root-motion ramp from Hips so controller-driven mantling never doubles."""
+    hips_pb = dst_arm.pose.bones["Hips"]
+    hips_rest_inv = dst_rest["Hips"].inverted()
+    hips_rest_w = dst_rest["Hips"].translation.copy()
+
+    raw_pos: list[Vector] = []
+    for f in range(n_frames):
+        scene.frame_set(f)
+        depsgraph.update()
+        raw_pos.append(hips_pb.matrix.translation.copy())
+
+    p0 = raw_pos[0]
+    p1 = raw_pos[-1]
+    base_z = hips_rest_w.z
+    for f in range(n_frames):
+        u = float(f) / float(max(1, n_frames - 1))
+        s = u * u * (3.0 - 2.0 * u)
+        ramp = p0.lerp(p1, s)
+        # Keep organic hip dip/arc around capsule origin without flying off-capsule.
+        residual = raw_pos[f] - ramp
+        cleaned = Vector((
+            residual.x * 0.4,
+            residual.y * 0.35,
+            max(0.52, base_z + residual.z * 0.65),
+        ))
+        hips_pb.location = (hips_rest_inv @ Matrix.Translation(cleaned)).translation
+        hips_pb.keyframe_insert("location", frame=f)
+
+
+def _polish_dodge_roll(
+    dst_arm: bpy.types.Object,
+    dst_rest: dict[str, Matrix],
+    n_frames: int,
+    scene: bpy.types.Scene,
+    depsgraph: bpy.types.Depsgraph,
+) -> None:
+    """Keep head, hips, and feet cleanly above ground plane during forward roll."""
+    hips_pb = dst_arm.pose.bones["Hips"]
+    hips_rest_inv = dst_rest["Hips"].inverted()
+    for f in range(n_frames):
+        scene.frame_set(f)
+        depsgraph.update()
+        head_z = dst_arm.pose.bones["Head"].head.z
+        hips_z = hips_pb.matrix.translation.z
+        min_foot_z = min(
+            dst_arm.pose.bones["Foot_L"].head.z,
+            dst_arm.pose.bones["Foot_R"].head.z,
+        )
+        lift = max(0.0, 0.22 - head_z, 0.24 - hips_z, 0.04 - min_foot_z)
+        if lift > 0.002:
+            w_pos = hips_pb.matrix.translation + Vector((0.0, 0.0, lift))
+            hips_pb.location = (hips_rest_inv @ Matrix.Translation(w_pos)).translation
+            hips_pb.keyframe_insert("location", frame=f)
+
+
 def get_armature(objs) -> bpy.types.Object:
     for o in objs:
         if o.type == "ARMATURE":
@@ -325,8 +538,18 @@ def retarget_clip(
     src_pelvis_rest = src_rest["pelvis"].translation.copy()
     dst_hips_rest = dst_rest["Hips"].translation.copy()
 
-    duration = get_source_clip_duration(src_path)
+    src_duration = get_source_clip_duration(src_path)
+    duration = src_duration
     n_frames = max(2, int(round(duration * fps)) + 1)
+    src_frame_limit = float(n_frames - 1)
+    if clip_name == "Ledge_Climb_Up":
+        # Trim dead idle tail past 80% and compress into a snappy 1.40s pull-up.
+        src_frame_limit = src_duration * fps * 0.80
+        n_frames = 43
+        duration = float(n_frames - 1) / float(fps)
+    elif clip_name == "Climb_Idle":
+        n_frames = 73
+        duration = float(n_frames - 1) / float(fps)
 
     # Create target action and assign it to Miyu armature.
     dst_act = bpy.data.actions.new(name=clip_name)
@@ -346,8 +569,14 @@ def retarget_clip(
     scene.render.fps = fps
     depsgraph = bpy.context.evaluated_depsgraph_get()
 
-    for f in range(n_frames):
-        scene.frame_set(f)
+    sample_count = 1 if clip_name == "Climb_Idle" else n_frames
+    for f in range(sample_count):
+        if clip_name == "Ledge_Climb_Up":
+            src_f = (float(f) / float(max(1, n_frames - 1))) * src_frame_limit
+            base_f = int(math.floor(src_f))
+            scene.frame_set(base_f, subframe=src_f - float(base_f))
+        else:
+            scene.frame_set(f)
         depsgraph.update()
 
         dst_pose_mats: dict[str, Matrix] = {}
@@ -430,6 +659,16 @@ def retarget_clip(
     # Ease extreme crouch/stealth flexion before cloth simulation so pleats drape cleanly.
     if clip_name in CROUCH_EASE_PROFILES:
         _ease_crouch_clip(dst_arm, dst_rest, CROUCH_EASE_PROFILES[clip_name], n_frames, scene, depsgraph)
+    if clip_name == "Climb_Idle":
+        _synthesize_climb_idle(dst_arm, dst_rest, n_frames, scene, depsgraph)
+    elif clip_name == "Climb_Wall":
+        _polish_climb_wall(dst_arm, dst_rest, n_frames, scene, depsgraph)
+    elif clip_name in ("Climb_Mantle", "Ledge_Climb_Up"):
+        _strip_mantle_root_motion(dst_arm, dst_rest, n_frames, scene, depsgraph)
+    elif clip_name.startswith("Swim_"):
+        _polish_swim_clip(dst_arm, dst_rest, clip_name, n_frames, scene, depsgraph)
+    elif clip_name == "Dodge_Roll":
+        _polish_dodge_roll(dst_arm, dst_rest, n_frames, scene, depsgraph)
 
     # Buoyant soft water drift for swimming; serene breeze on stationary idles; relaxed hair on Death.
     is_swim = clip_name.startswith("Swim_")
@@ -471,10 +710,22 @@ def retarget_clip(
     return dst_act, duration
 
 
+def _parse_only_clips() -> set[str]:
+    if "--only" not in sys.argv:
+        return set()
+    idx = sys.argv.index("--only")
+    if idx + 1 >= len(sys.argv):
+        return set()
+    return {c.strip() for c in sys.argv[idx + 1].split(",") if c.strip()}
+
+
 def main() -> None:
+    only_clips = _parse_only_clips()
+    base_glb = OUT_GLB if (only_clips and OUT_GLB.exists()) else MIYU_GLB
+
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.render.fps = 30
-    bpy.ops.import_scene.gltf(filepath=str(MIYU_GLB))
+    bpy.ops.import_scene.gltf(filepath=str(base_glb))
 
     # Drop any glTF bone-display helper Icosphere imported with the armature.
     for o in list(bpy.data.objects):
@@ -483,6 +734,14 @@ def main() -> None:
 
     dst_arm = get_armature(bpy.data.objects)
     dst_arm.animation_data_create()
+    dst_arm.animation_data.action = None
+    if only_clips:
+        # Preserve all existing baked NLA tracks cleanly; remove only the tracks we are re-baking.
+        for tr in list(dst_arm.animation_data.nla_tracks):
+            if tr.name in only_clips:
+                dst_arm.animation_data.nla_tracks.remove(tr)
+            else:
+                tr.mute = True
     reset_pose(dst_arm)
 
     all_dst_names = [b.name for b in dst_arm.data.bones]
@@ -507,10 +766,12 @@ def main() -> None:
     cloth_sys = build_cloth_system(dst_arm, dst_rest, dst_parent_map)
     print(
         f"CLOTH_SYS chains={len(cloth_sys.chains)} particles={len(cloth_sys.pos)} "
-        f"constraints={len(cloth_sys.constraints)}"
+        f"constraints={len(cloth_sys.constraints)} only={sorted(only_clips) if only_clips else 'ALL'}"
     )
 
     for fname, clip_name, _cat, is_loop in CLIP_MANIFEST:
+        if only_clips and clip_name not in only_clips:
+            continue
         retarget_clip(
             dst_arm=dst_arm,
             dst_rest=dst_rest,

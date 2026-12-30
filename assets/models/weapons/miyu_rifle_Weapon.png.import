@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bpr75vvmhqiir"
 path.bptc="res://.godot/imported/miyu_rifle_Weapon.png-63d4b689e4f443f790468c3ccd617fd9.bptc.ctex"
+path.astc="res://.godot/imported/miyu_rifle_Weapon.png-63d4b689e4f443f790468c3ccd617fd9.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/weapons/miyu_rifle_Weapon.png"
-dest_files=["res://.godot/imported/miyu_rifle_Weapon.png-63d4b689e4f443f790468c3ccd617fd9.bptc.ctex"]
+dest_files=["res://.godot/imported/miyu_rifle_Weapon.png-63d4b689e4f443f790468c3ccd617fd9.bptc.ctex", "res://.godot/imported/miyu_rifle_Weapon.png-63d4b689e4f443f790468c3ccd617fd9.astc.ctex"]
 
 [params]
 

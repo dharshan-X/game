@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://djxan6nunx4xq"
 path.bptc="res://.godot/imported/albedo.png-a3c44fe72689054f8091166ef2d403d3.bptc.ctex"
+path.astc="res://.godot/imported/albedo.png-a3c44fe72689054f8091166ef2d403d3.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/terrain/cliff_rock/albedo.png"
-dest_files=["res://.godot/imported/albedo.png-a3c44fe72689054f8091166ef2d403d3.bptc.ctex"]
+dest_files=["res://.godot/imported/albedo.png-a3c44fe72689054f8091166ef2d403d3.bptc.ctex", "res://.godot/imported/albedo.png-a3c44fe72689054f8091166ef2d403d3.astc.ctex"]
 
 [params]
 

@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://civr3mymceafy"
 path.bptc="res://.godot/imported/terrain_macro.png-07f9a69c3ec11047b89c4bc52edd7673.bptc.ctex"
+path.astc="res://.godot/imported/terrain_macro.png-07f9a69c3ec11047b89c4bc52edd7673.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/terrain/terrain_macro.png"
-dest_files=["res://.godot/imported/terrain_macro.png-07f9a69c3ec11047b89c4bc52edd7673.bptc.ctex"]
+dest_files=["res://.godot/imported/terrain_macro.png-07f9a69c3ec11047b89c4bc52edd7673.bptc.ctex", "res://.godot/imported/terrain_macro.png-07f9a69c3ec11047b89c4bc52edd7673.astc.ctex"]
 
 [params]
 

@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://br4h74yduf0ri"
 path.s3tc="res://.godot/imported/normal.png-b49054c0f914bc9711910de791be54e2.s3tc.ctex"
+path.etc2="res://.godot/imported/normal.png-b49054c0f914bc9711910de791be54e2.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/terrain/dirt_trail/normal.png"
-dest_files=["res://.godot/imported/normal.png-b49054c0f914bc9711910de791be54e2.s3tc.ctex"]
+dest_files=["res://.godot/imported/normal.png-b49054c0f914bc9711910de791be54e2.s3tc.ctex", "res://.godot/imported/normal.png-b49054c0f914bc9711910de791be54e2.etc2.ctex"]
 
 [params]
 

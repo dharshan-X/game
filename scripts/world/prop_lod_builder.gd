@@ -6,7 +6,7 @@ extends RefCounted
 
 static func build_tree_lods(src: ArrayMesh) -> Array[ArrayMesh]:
 	return [
-		_build_tree_lod(src, 0.14, 3, 2, 1.16),
+		_build_tree_lod(src, 0.0, 3, 2, 1.12),
 		_build_tree_lod(src, 0.36, 3, 1, 1.44),
 		_build_tree_lod(src, 0.68, 6, 1, 1.85),
 	]
@@ -14,7 +14,7 @@ static func build_tree_lods(src: ArrayMesh) -> Array[ArrayMesh]:
 
 static func build_rock_lods(src: ArrayMesh) -> Array[ArrayMesh]:
 	return [
-		_cluster_mesh(src, 0.16),
+		src,
 		_cluster_mesh(src, 0.44),
 	]
 
@@ -35,7 +35,7 @@ static func _build_tree_lod(
 		var arrays := src.surface_get_arrays(s_idx)
 		var out: Array
 		if s_idx == 0:
-			out = _cluster_surface(arrays, bark_cell)
+			out = arrays if bark_cell <= 0.0 else _cluster_surface(arrays, bark_cell)
 		else:
 			out = _thin_card_surface(arrays, card_mod, card_keep, card_scale)
 		if out.is_empty():

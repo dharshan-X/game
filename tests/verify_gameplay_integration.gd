@@ -48,7 +48,7 @@ func _verify_world_physics(builder: OpenWorldBuilder, player: MiyuPlayer) -> boo
 	var t_col := t_body.get_child(0) as CollisionShape3D
 	if t_col == null or not (t_col.shape is HeightMapShape3D):
 		return _fail("Chunk terrain collider must be HeightMapShape3D")
-	if player.collision_layer != 4 or player.collision_mask != 3:
+	if player.collision_layer != 4 or player.collision_mask != 19:
 		return _fail("Unexpected player collision layer/mask: %d/%d" % [
 			player.collision_layer, player.collision_mask
 		])
@@ -56,7 +56,7 @@ func _verify_world_physics(builder: OpenWorldBuilder, player: MiyuPlayer) -> boo
 	if arm == null or arm.collision_mask != 3 or arm.shape == null:
 		return _fail("SpringArm3D missing collision mask/shape")
 	print(
-		"WORLD_PHYSICS_OK: active_chunks=%d heightmap=ok player_mask=3"
+		"WORLD_PHYSICS_OK: active_chunks=%d heightmap=ok player_mask=19"
 		% [builder.get_active_chunk_count()]
 	)
 	return true
@@ -154,19 +154,31 @@ func _verify_movement_and_infinite_streaming(
 	var bay_z := -52.0
 	var bay_y := builder.sample_height(bay_x, bay_z)
 	builder.stream_around_sync(Vector3(bay_x, bay_y, bay_z), 1)
-	player.set_spawn_point(Vector3(bay_x, sea - 0.6, bay_z), PI)
+	player.set_spawn_point(Vector3(bay_x, sea - 1.0, bay_z), PI)
 	player.velocity = Vector3.ZERO
 	for _i in range(30):
 		await physics_frame
 	if (
 		not player.is_swimming
-		or absf(player.global_position.y - (sea - 0.96)) > 0.35
+		or absf(player.global_position.y - (sea - 1.08)) > 0.35
 		or player.anim_ctrl.current_clip != "Swim_Idle"
 	):
 		return _fail(
 			"Ocean swimming buoyancy/clip failed: swim=%s y=%.2f clip=%s"
 			% [player.is_swimming, player.global_position.y, player.anim_ctrl.current_clip]
 		)
+
+	# Verify forward swimming stays continuously locked in Swim_Forward (zero Swim/Jump_Air spasm!).
+	Input.action_press("move_forward")
+	for _i in range(35):
+		await physics_frame
+		if not player.is_swimming:
+			Input.action_release("move_forward")
+			return _fail("Forward swimming oscillated out of water at y=%.2f" % player.global_position.y)
+	var swim_fwd_clip := player.anim_ctrl.current_clip
+	Input.action_release("move_forward")
+	if swim_fwd_clip != "Swim_Forward":
+		return _fail("Expected Swim_Forward during water movement, got %s" % swim_fwd_clip)
 
 	print(
 		"PHYSICS_INFINITE_OK: crouch_h=%.2f far_settled_err=%.3fm swim_clip=%s chunks=%d"
