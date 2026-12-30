@@ -1,0 +1,35 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/miyu_player.gd" id="1_player"]
+[ext_resource type="PackedScene" path="res://assets/models/characters/miyu/miyu_animated.glb" id="2_miyu"]
+[ext_resource type="Script" path="res://scripts/player/miyu_animation_controller.gd" id="3_anim"]
+[ext_resource type="Script" path="res://scripts/player/miyu_rifle_rig.gd" id="4_rifle"]
+[ext_resource type="Script" path="res://scripts/player/player_camera.gd" id="5_cam"]
+[ext_resource type="Script" path="res://scripts/player/miyu_procedural_animator.gd" id="6_proc"]
+
+[node name="MiyuPlayer" type="CharacterBody3D"]
+script = ExtResource("1_player")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+
+[node name="ModelPivot" type="Node3D" parent="."]
+
+[node name="MiyuModel" parent="ModelPivot" instance=ExtResource("2_miyu")]
+
+[node name="MiyuAnimationController" type="Node" parent="."]
+script = ExtResource("3_anim")
+
+[node name="MiyuProceduralAnimator" type="Node" parent="."]
+script = ExtResource("6_proc")
+
+[node name="MiyuRifleRig" type="Node3D" parent="."]
+script = ExtResource("4_rifle")
+
+[node name="PlayerCamera" type="Node3D" parent="."]
+script = ExtResource("5_cam")
+
+[node name="SpringArm3D" type="SpringArm3D" parent="PlayerCamera"]
+
+[node name="Camera3D" type="Camera3D" parent="PlayerCamera/SpringArm3D"]
+near = 0.15
+far = 165.0

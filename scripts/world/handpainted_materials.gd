@@ -7,6 +7,7 @@ const ROCK_SHADER_PATH := "res://shaders/handpainted_rock.gdshader"
 const BARK_SHADER_PATH := "res://shaders/handpainted_bark.gdshader"
 const FOLIAGE_SHADER_PATH := "res://shaders/handpainted_foliage.gdshader"
 const GRASS_SHADER_PATH := "res://shaders/handpainted_grass.gdshader"
+const WATER_SHADER_PATH := "res://shaders/handpainted_water.gdshader"
 const MACRO_TEX_PATH := "res://assets/textures/terrain/terrain_macro.png"
 
 var _cache: Dictionary = {}
@@ -17,6 +18,7 @@ func get_sky_material() -> ShaderMaterial:
 		return _cache["sky"]
 	var mat := ShaderMaterial.new()
 	mat.shader = load(SKY_SHADER_PATH)
+	mat.set_shader_parameter("cloud_noise_tex", _get_cloud_noise_tex())
 	_cache["sky"] = mat
 	return mat
 
@@ -26,10 +28,8 @@ func get_terrain_material() -> ShaderMaterial:
 		return _cache["terrain"]
 	var mat := ShaderMaterial.new()
 	mat.shader = load(TERRAIN_SHADER_PATH)
-	mat.set_shader_parameter(
-		"splatmap_tex", load("res://assets/textures/terrain/terrain_splatmap.png")
-	)
 	mat.set_shader_parameter("macro_tex", load(MACRO_TEX_PATH))
+	mat.set_shader_parameter("sea_level", WorldGenerator.SEA_LEVEL)
 
 	_bind_terrain_layer(mat, "grass", "res://assets/textures/terrain/grass_meadow")
 	_bind_terrain_layer(mat, "dirt", "res://assets/textures/terrain/dirt_trail")
@@ -59,8 +59,6 @@ func get_bark_material(kind: String) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = load(BARK_SHADER_PATH)
 	mat.set_shader_parameter("bark_albedo", load(folder + "/albedo.png"))
-	mat.set_shader_parameter("bark_normal", load(folder + "/normal.png"))
-	mat.set_shader_parameter("bark_roughness", load(folder + "/roughness.png"))
 	mat.set_shader_parameter(
 		"moss_albedo", load("res://assets/textures/terrain/forest_moss/albedo.png")
 	)
@@ -91,7 +89,6 @@ func get_flowers_fronds_material() -> ShaderMaterial:
 		"foliage_albedo", load("res://assets/textures/foliage/flowers_and_fronds_atlas/albedo.png")
 	)
 	mat.set_shader_parameter("hue_variation", 0.05)
-	mat.set_shader_parameter("subsurface_strength", 0.28)
 	_cache["flowers_fronds"] = mat
 	return mat
 
@@ -109,6 +106,16 @@ func get_grass_material() -> ShaderMaterial:
 	)
 	mat.set_shader_parameter("terrain_macro_tex", load(MACRO_TEX_PATH))
 	_cache["grass"] = mat
+	return mat
+
+
+func get_water_material() -> ShaderMaterial:
+	if _cache.has("water"):
+		return _cache["water"]
+	var mat := ShaderMaterial.new()
+	mat.shader = load(WATER_SHADER_PATH)
+	mat.set_shader_parameter("wave_noise_tex", _get_cloud_noise_tex())
+	_cache["water"] = mat
 	return mat
 
 
@@ -141,11 +148,24 @@ func load_styled_mesh(glb_path: String, fallback_kind: String = "") -> ArrayMesh
 	return mesh
 
 
+func _get_cloud_noise_tex() -> ImageTexture:
+	if _cache.has("cloud_noise"):
+		return _cache["cloud_noise"]
+	var noise := FastNoiseLite.new()
+	noise.seed = 4242
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	noise.fractal_octaves = 4
+	noise.frequency = 0.024
+	var img := noise.get_seamless_image(384, 384, false, false, 0.25)
+	img.generate_mipmaps()
+	var tex := ImageTexture.create_from_image(img)
+	_cache["cloud_noise"] = tex
+	return tex
+
+
 func _bind_terrain_layer(mat: ShaderMaterial, prefix: String, folder: String) -> void:
 	mat.set_shader_parameter(prefix + "_albedo", load(folder + "/albedo.png"))
-	mat.set_shader_parameter(prefix + "_normal", load(folder + "/normal.png"))
-	mat.set_shader_parameter(prefix + "_roughness", load(folder + "/roughness.png"))
-	mat.set_shader_parameter(prefix + "_height", load(folder + "/height.png"))
 
 
 func _resolve_surface_material(

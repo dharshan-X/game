@@ -1179,19 +1179,19 @@ def build_contact_sheet(preview_path: Path) -> None:
 
 
 def main() -> None:
-    print("Generating seamless hand-painted terrain material sets...")
-    generate_grass_meadow_texture(1024)
-    generate_dirt_trail_texture(1024)
-    generate_cliff_rock_texture(1024)
-    generate_forest_moss_texture(1024)
+    print("Generating high-res (+31%) seamless hand-painted terrain material sets (1344x1344)...")
+    generate_grass_meadow_texture(1344)
+    generate_dirt_trail_texture(1344)
+    generate_cliff_rock_texture(1344)
+    generate_forest_moss_texture(1344)
 
-    print("Generating seamless hand-painted tree bark textures...")
-    generate_bark_textures(1024)
+    print("Generating high-res seamless hand-painted tree bark textures (1344x1344)...")
+    generate_bark_textures(1344)
 
-    print("Generating RGBA alpha-bled foliage, flower, fern, and grass atlases...")
-    generate_tree_leaves_atlas(1024)
-    generate_flowers_and_fronds_atlas(1024)
-    generate_grass_blade_texture(512)
+    print("Generating high-res RGBA alpha-bled foliage, flower, fern, and grass atlases...")
+    generate_tree_leaves_atlas(1344)
+    generate_flowers_and_fronds_atlas(1344)
+    generate_grass_blade_texture(768)
 
     preview = Path("/tmp/handpainted_textures_preview.png")
     build_contact_sheet(preview)

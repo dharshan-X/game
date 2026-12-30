@@ -2,13 +2,18 @@
 .godot/
 /android/
 /builds/
+/dist/
+/preview/
 
 # Godot-specific temporary/export artifacts
 *.tmp
 *.log
 *.translation
-export_presets.cfg
 override.cfg
+
+# Never commit signing keystores or local secrets
+*.keystore
+*.jks
 
 # Imported source/blender backup & intermediate numpy heightfield cache
 *.blend1

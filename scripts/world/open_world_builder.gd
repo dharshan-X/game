@@ -1,10 +1,7 @@
 class_name OpenWorldBuilder
 extends Node3D
 
-const LAYOUT_JSON_PATH := "res://assets/models/terrain/terrain_layout.json"
-const HEIGHT16_TEX_PATH := "res://assets/textures/terrain/terrain_height16.png"
-const SPLATMAP_TEX_PATH := "res://assets/textures/terrain/terrain_splatmap.png"
-const TERRAIN_GLB_PATH := "res://assets/models/terrain/terrain_chunk.glb"
+## Infinite deterministic chunk-streaming open world manager with time-budgeted LOD streaming.
 
 const TREE_GLBS := {
 	"oak": "res://assets/models/trees/tree_ancient_oak.glb",
@@ -30,19 +27,25 @@ const GRASS_GLBS := {
 	"wildflower": "res://assets/models/grass/grass_wildflower_patch.glb",
 }
 
-@export var target_grass_candidates: int = 44000
+@export var world_seed: int = 42069
+@export var view_radius_chunks: int = 2
+@export var max_stream_ms_per_frame: float = 2.5
 
-var world_size: float = 240.0
-var half_size: float = 120.0
-var height_min: float = 0.0
-var height_max: float = 50.0
-var layout_data: Dictionary = {}
 var materials: HandpaintedMaterials
-## World-space origins of every placed grass/wildflower tuft (used by tests & gameplay queries).
-var grass_positions: PackedVector3Array = PackedVector3Array()
+var generator: WorldGenerator
 
-var _height_img: Image
-var _splat_img: Image
+var _chunks_root: Node3D
+var _chunks: Dictionary = {}
+var _pending: Array[Vector2i] = []
+var _pending_set: Dictionary = {}
+var _assets: Dictionary = {}
+var _terrain_mat: Material
+var _water_mat: Material
+var _terrain_phys: PhysicsMaterial
+var _obstacle_phys: PhysicsMaterial
+var _focus_node: Node3D
+var _last_chunk: Vector2i = Vector2i(999999, 999999)
+var _last_lod_pos: Vector3 = Vector3(1e9, 1e9, 1e9)
 var _is_built: bool = false
 
 
@@ -50,339 +53,269 @@ func build_world() -> void:
 	if _is_built:
 		return
 	materials = HandpaintedMaterials.new()
-	_load_terrain_metadata()
-	_build_terrain_mesh_and_collision()
-	_build_rock_outcrops()
-	_build_trees_and_colliders()
-	_build_bushes()
-	_build_grass_and_wildflowers()
+	generator = WorldGenerator.new(world_seed)
+	_terrain_mat = materials.get_terrain_material()
+	_water_mat = materials.get_water_material()
+	_terrain_phys = PhysicsMaterial.new()
+	_terrain_phys.friction = 0.92
+	_terrain_phys.bounce = 0.0
+	_obstacle_phys = PhysicsMaterial.new()
+	_obstacle_phys.friction = 0.82
+	_obstacle_phys.bounce = 0.0
+
+	_preload_shared_assets()
+
+	_chunks_root = Node3D.new()
+	_chunks_root.name = "Chunks"
+	add_child(_chunks_root)
+
+	# Build immediate 3x3 ring synchronously so spawn is grounded instantly, queue outer horizon.
+	var spawn := get_spawn_position()
+	_refresh_chunk_window(spawn, true)
 	_is_built = true
 
 
-func get_cameras() -> Array:
-	if layout_data.has("cameras"):
-		return layout_data["cameras"]
-	return []
+func set_focus_node(node: Node3D) -> void:
+	_focus_node = node
+
+
+func get_spawn_position() -> Vector3:
+	# Find exact center of the sunlit dirt trail near origin (0, 0).
+	var best_x := 0.0
+	var best_road := -1.0
+	for ix in range(-24, 25):
+		var tx := float(ix) * 0.5
+		var r := generator.sample_road_mask(tx, 0.0)
+		if r > best_road:
+			best_road = r
+			best_x = tx
+	return Vector3(best_x, sample_height(best_x, 0.0) + 0.08, 0.0)
+
+
+func flush_pending_chunks() -> void:
+	while not _pending.is_empty():
+		var coord: Vector2i = _pending.pop_front()
+		_pending_set.erase(coord)
+		if not _chunks.has(coord):
+			_spawn_chunk(coord)
+	_update_all_lods(_get_focus_position())
+
+
+func stream_around_sync(world_pos: Vector3, sync_radius: int = 1) -> void:
+	var center := world_to_chunk(world_pos)
+	for dz in range(-sync_radius, sync_radius + 1):
+		for dx in range(-sync_radius, sync_radius + 1):
+			var c := Vector2i(center.x + dx, center.y + dz)
+			if not _chunks.has(c):
+				_spawn_chunk(c)
+	_refresh_chunk_window(world_pos, false)
+	_update_all_lods(world_pos)
+
+
+func world_to_chunk(pos: Vector3) -> Vector2i:
+	return Vector2i(
+		int(floor(pos.x / WorldGenerator.CHUNK_SIZE)),
+		int(floor(pos.z / WorldGenerator.CHUNK_SIZE))
+	)
 
 
 func sample_height(wx: float, wz: float) -> float:
-	if _height_img == null:
-		return 0.0
-	var w := _height_img.get_width()
-	var h := _height_img.get_height()
-	var u := clampf((wx + half_size) / world_size, 0.0, 1.0) * float(w - 1)
-	var v := clampf((wz + half_size) / world_size, 0.0, 1.0) * float(h - 1)
-	var x0 := mini(int(floor(u)), w - 2)
-	var z0 := mini(int(floor(v)), h - 2)
-	var tx := u - float(x0)
-	var tz := v - float(z0)
-
-	var h00 := _decode_h16(_height_img.get_pixel(x0, z0))
-	var h10 := _decode_h16(_height_img.get_pixel(x0 + 1, z0))
-	var h01 := _decode_h16(_height_img.get_pixel(x0, z0 + 1))
-	var h11 := _decode_h16(_height_img.get_pixel(x0 + 1, z0 + 1))
-
-	var hx0 := lerpf(h00, h10, tx)
-	var hx1 := lerpf(h01, h11, tx)
-	return lerpf(hx0, hx1, tz)
+	return generator.sample_height(wx, wz) if generator != null else 0.0
 
 
 func sample_normal(wx: float, wz: float) -> Vector3:
-	var eps := 0.65
-	var h_l := sample_height(wx - eps, wz)
-	var h_r := sample_height(wx + eps, wz)
-	var h_d := sample_height(wx, wz - eps)
-	var h_u := sample_height(wx, wz + eps)
-	return Vector3(h_l - h_r, 2.0 * eps, h_d - h_u).normalized()
+	return generator.sample_normal(wx, wz) if generator != null else Vector3.UP
 
 
 func sample_splat(wx: float, wz: float) -> Color:
-	if _splat_img == null:
-		return Color(1.0, 0.0, 0.0, 0.0)
-	var w := _splat_img.get_width()
-	var h := _splat_img.get_height()
-	var ix := clampi(int(round(((wx + half_size) / world_size) * float(w - 1))), 0, w - 1)
-	var iz := clampi(int(round(((wz + half_size) / world_size) * float(h - 1))), 0, h - 1)
-	return _splat_img.get_pixel(ix, iz)
+	return generator.sample_splat(wx, wz) if generator != null else Color(1, 0, 0, 0)
 
 
-func _load_terrain_metadata() -> void:
-	var json_text := FileAccess.get_file_as_string(LAYOUT_JSON_PATH)
-	var parsed: Variant = JSON.parse_string(json_text)
-	if parsed is Dictionary:
-		layout_data = parsed
-		world_size = float(layout_data.get("world_size", 240.0))
-		half_size = world_size * 0.5
-		height_min = float(layout_data.get("height_min", 0.0))
-		height_max = float(layout_data.get("height_max", 50.0))
-
-	var h_tex := load(HEIGHT16_TEX_PATH) as Texture2D
-	if h_tex != null:
-		_height_img = h_tex.get_image()
-	var s_tex := load(SPLATMAP_TEX_PATH) as Texture2D
-	if s_tex != null:
-		_splat_img = s_tex.get_image()
+func sample_water_depth(wx: float, wz: float) -> float:
+	return generator.sample_water_depth(wx, wz) if generator != null else 0.0
 
 
-func _decode_h16(c: Color) -> float:
-	var hi := roundf(c.r * 255.0)
-	var lo := roundf(c.g * 255.0)
-	var norm := (hi * 256.0 + lo) / 65535.0
-	return lerpf(height_min, height_max, norm)
+func get_sea_level() -> float:
+	return WorldGenerator.SEA_LEVEL
 
 
-func _build_terrain_mesh_and_collision() -> void:
-	var terrain_mesh := materials.load_styled_mesh(TERRAIN_GLB_PATH, "terrain")
-	var mi := MeshInstance3D.new()
-	mi.name = "TerrainMesh"
-	mi.mesh = terrain_mesh
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	add_child(mi)
-
-	var body := StaticBody3D.new()
-	body.name = "TerrainStaticBody"
-	var col := CollisionShape3D.new()
-	col.name = "TerrainCollision"
-	col.shape = terrain_mesh.create_trimesh_shape()
-	body.add_child(col)
-	mi.add_child(body)
+func get_biome_name(wx: float, wz: float) -> String:
+	return generator.get_biome_name(wx, wz) if generator != null else "Sunlit Meadow"
 
 
-func _build_rock_outcrops() -> void:
-	var rocks_root := Node3D.new()
-	rocks_root.name = "Rocks"
-	add_child(rocks_root)
-
-	var rock_entries: Array = layout_data.get("rocks", [])
-	var grouped := {"cliff_outcrop": [], "mossy_boulder": [], "trail_stones": []}
-	for entry in rock_entries:
-		var kind := String(entry.get("kind", "mossy_boulder"))
-		if grouped.has(kind):
-			grouped[kind].append(entry)
-
-	var rock_body := StaticBody3D.new()
-	rock_body.name = "RockColliders"
-	rocks_root.add_child(rock_body)
-
-	for kind in grouped.keys():
-		var items: Array = grouped[kind]
-		if items.is_empty():
-			continue
-		var mesh := materials.load_styled_mesh(ROCK_GLBS[kind], "rock")
-		var mmi := _create_multimesh_group("Rocks_" + kind, mesh, items.size(), 180.0)
-		rocks_root.add_child(mmi)
-
-		for i in range(items.size()):
-			var item: Dictionary = items[i]
-			var xform := _entry_to_transform(item)
-			mmi.multimesh.set_instance_transform(i, xform)
-
-			var sphere := SphereShape3D.new()
-			sphere.radius = 0.95 * float(item.get("scale", 1.0))
-			var cshape := CollisionShape3D.new()
-			cshape.shape = sphere
-			cshape.position = xform.origin + Vector3(0.0, sphere.radius * 0.55, 0.0)
-			rock_body.add_child(cshape)
+func get_active_chunk_count() -> int:
+	return _chunks.size()
 
 
-func _build_trees_and_colliders() -> void:
-	var trees_root := Node3D.new()
-	trees_root.name = "Trees"
-	add_child(trees_root)
-
-	var tree_entries: Array = layout_data.get("trees", [])
-	var grouped := {"oak": [], "birch": [], "pine": []}
-	for entry in tree_entries:
-		var sp := String(entry.get("species", "oak"))
-		if grouped.has(sp):
-			grouped[sp].append(entry)
-
-	var trunk_body := StaticBody3D.new()
-	trunk_body.name = "TreeTrunkColliders"
-	trees_root.add_child(trunk_body)
-
-	for sp in grouped.keys():
-		var items: Array = grouped[sp]
-		if items.is_empty():
-			continue
-		var mesh := materials.load_styled_mesh(TREE_GLBS[sp], "tree")
-		var mmi := _create_multimesh_group("Trees_" + sp, mesh, items.size(), 240.0)
-		trees_root.add_child(mmi)
-
-		var trunk_r := 0.55 if sp == "oak" else (0.38 if sp == "pine" else 0.30)
-		for i in range(items.size()):
-			var item: Dictionary = items[i]
-			var xform := _entry_to_transform(item)
-			mmi.multimesh.set_instance_transform(i, xform)
-
-			var cyl := CylinderShape3D.new()
-			var sc := float(item.get("scale", 1.0))
-			cyl.radius = trunk_r * sc
-			cyl.height = 4.5 * sc
-			var cshape := CollisionShape3D.new()
-			cshape.shape = cyl
-			cshape.position = xform.origin + Vector3(0.0, cyl.height * 0.5, 0.0)
-			trunk_body.add_child(cshape)
+func get_world_stats() -> Dictionary:
+	var trees := 0
+	var bushes := 0
+	var rocks := 0
+	var grass := 0
+	var water_chunks := 0
+	for ch in _chunks.values():
+		var wc := ch as WorldChunk
+		trees += wc.tree_count
+		bushes += wc.bush_count
+		rocks += wc.rock_count
+		grass += wc.grass_count
+		if wc.has_water:
+			water_chunks += 1
+	return {
+		"chunks": _chunks.size(),
+		"water_chunks": water_chunks,
+		"pending": _pending.size(),
+		"trees": trees,
+		"bushes": bushes,
+		"rocks": rocks,
+		"grass": grass,
+	}
 
 
-func _build_bushes() -> void:
-	var bushes_root := Node3D.new()
-	bushes_root.name = "Bushes"
-	add_child(bushes_root)
-
-	var bush_entries: Array = layout_data.get("bushes", [])
-	var grouped := {"lush_shrub": [], "wildrose": [], "fern_thicket": []}
-	for entry in bush_entries:
-		var sp := String(entry.get("species", "lush_shrub"))
-		if grouped.has(sp):
-			grouped[sp].append(entry)
-
-	for sp in grouped.keys():
-		var items: Array = grouped[sp]
-		if items.is_empty():
-			continue
-		var mesh := materials.load_styled_mesh(BUSH_GLBS[sp], "bush")
-		var mmi := _create_multimesh_group("Bushes_" + sp, mesh, items.size(), 150.0)
-		bushes_root.add_child(mmi)
-
-		for i in range(items.size()):
-			var xform := _entry_to_transform(items[i])
-			mmi.multimesh.set_instance_transform(i, xform)
-
-
-func _build_grass_and_wildflowers() -> void:
-	var grass_root := Node3D.new()
-	grass_root.name = "Grass"
-	add_child(grass_root)
-
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 987654321
-
-	var noise := FastNoiseLite.new()
-	noise.seed = 13579
-	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.frequency = 0.045
-
-	var flower_noise := FastNoiseLite.new()
-	flower_noise.seed = 24680
-	flower_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	flower_noise.frequency = 0.068
-
-	var lush_xforms: Array[Transform3D] = []
-	var tall_xforms: Array[Transform3D] = []
-	var flower_xforms: Array[Transform3D] = []
-
-	for _i in range(target_grass_candidates):
-		# Concentrate 68% of tufts in the scenic central 140m x 150m valley & knoll,
-		# and 32% across the broader 212m x 212m open-world meadows!
-		var wx: float
-		var wz: float
-		if rng.randf() < 0.68:
-			wx = rng.randf_range(-62.0, 62.0)
-			wz = rng.randf_range(-62.0, 82.0)
-		else:
-			wx = rng.randf_range(-106.0, 106.0)
-			wz = rng.randf_range(-102.0, 104.0)
-
-		var splat := sample_splat(wx, wz)
-		var grass_w := splat.r
-		var dirt_w := splat.g
-		var rock_w := splat.b
-		var moss_w := splat.a
-
-		# Keep dirt trail & steep rock cliffs clean!
-		if dirt_w > 0.34 or rock_w > 0.32 or (grass_w + moss_w) < 0.42:
-			continue
-
-		var clump := noise.get_noise_2d(wx, wz) * 0.5 + 0.5
-		if rng.randf() > (0.32 + 0.85 * clump) * (grass_w + moss_w * 0.7):
-			continue
-
-		var wy := sample_height(wx, wz)
-		var nrm := sample_normal(wx, wz)
-		if nrm.y < 0.78:
-			continue
-
-		# Align tuft softly (45%) toward terrain slope normal so hills read cleanly
-		var up_dir := Vector3.UP.lerp(nrm, 0.45).normalized()
-		var yaw := rng.randf_range(0.0, TAU)
-		var sc := rng.randf_range(0.88, 1.38) * (0.82 + 0.36 * clump)
-		if dirt_w > 0.12:
-			sc *= 0.72
-
-		var basis := _aligned_basis(up_dir, yaw).scaled(Vector3(sc, sc, sc))
-		var xform := Transform3D(basis, Vector3(wx, wy - 0.02, wz))
-		grass_positions.append(xform.origin)
-
-		var f_patch := flower_noise.get_noise_2d(wx, wz)
-		var near_showcase := Vector2(wx + 4.0, wz - 36.2).length() < 5.5
-		if (
-			(near_showcase and rng.randf() < 0.48)
-			or (f_patch > 0.18 and rng.randf() < 0.38 and dirt_w < 0.18)
-		):
-			flower_xforms.append(xform)
-		elif clump > 0.58 and rng.randf() < 0.32:
-			tall_xforms.append(xform)
-		else:
-			lush_xforms.append(xform)
-
-	_populate_grass_layer(grass_root, "Grass_LushMeadow", GRASS_GLBS["lush"], lush_xforms, false)
-	_populate_grass_layer(grass_root, "Grass_TallFescue", GRASS_GLBS["tall"], tall_xforms, false)
-	_populate_grass_layer(
-		grass_root, "Grass_Wildflowers", GRASS_GLBS["wildflower"], flower_xforms, false
-	)
+func get_cameras() -> Array:
+	var sp := get_spawn_position()
+	return [
+		{
+			"name": "01_spawn_trail_overview",
+			"pos": [sp.x + 8.0, sp.y + 9.5, sp.z + 24.0],
+			"target": [sp.x, sp.y + 2.0, sp.z - 28.0],
+			"fov": 54.0,
+		},
+		{
+			"name": "02_oak_sanctuary_north",
+			"pos": [sp.x + 12.0, sample_height(sp.x + 12.0, -14.0) + 7.5, -14.0],
+			"target": [20.0, sample_height(20.0, -22.0) + 4.0, -22.0],
+			"fov": 52.0,
+		},
+		{
+			"name": "03_highland_vista",
+			"pos": [-42.0, sample_height(-42.0, -48.0) + 12.0, -48.0],
+			"target": [10.0, sample_height(10.0, -90.0) + 6.0, -90.0],
+			"fov": 54.0,
+		},
+	]
 
 
-func _populate_grass_layer(
-	parent: Node3D,
-	layer_name: String,
-	glb_path: String,
-	xforms: Array[Transform3D],
-	cast_shadows: bool
-) -> void:
-	if xforms.is_empty():
+func _process(_delta: float) -> void:
+	if not _is_built:
 		return
-	var mesh := materials.load_styled_mesh(glb_path, "grass")
-	var mmi := _create_multimesh_group(layer_name, mesh, xforms.size(), 115.0)
-	mmi.cast_shadow = (
-		GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		if cast_shadows
-		else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var focus := _get_focus_position()
+	var c_coord := world_to_chunk(focus)
+	if c_coord != _last_chunk:
+		_refresh_chunk_window(focus, false)
+
+	# Time-budgeted streaming builds 1..2 outer chunks/frame without breaking 60 FPS.
+	if not _pending.is_empty():
+		var t_start := Time.get_ticks_usec()
+		var budget_us := int(max_stream_ms_per_frame * 1000.0)
+		var built := 0
+		while not _pending.is_empty() and built < 2:
+			var coord: Vector2i = _pending.pop_front()
+			_pending_set.erase(coord)
+			if not _chunks.has(coord):
+				var ch := _spawn_chunk(coord)
+				ch.update_lod(focus, view_radius_chunks, c_coord)
+				built += 1
+			if Time.get_ticks_usec() - t_start >= budget_us:
+				break
+
+	if focus.distance_squared_to(_last_lod_pos) >= 9.0:
+		_last_lod_pos = focus
+		_update_all_lods(focus)
+
+
+func _refresh_chunk_window(focus_pos: Vector3, build_inner_sync: bool) -> void:
+	var center := world_to_chunk(focus_pos)
+	_last_chunk = center
+	var unload_r := view_radius_chunks + 1
+
+	# Unload distant chunks beyond unload_r so memory stays bounded forever.
+	var to_remove: Array[Vector2i] = []
+	for key in _chunks.keys():
+		var c: Vector2i = key
+		if maxi(absi(c.x - center.x), absi(c.y - center.y)) > unload_r:
+			to_remove.append(c)
+	for c in to_remove:
+		var ch: WorldChunk = _chunks[c]
+		_chunks.erase(c)
+		ch.queue_free()
+
+	# Rebuild pending queue nearest-first for missing chunks in view_radius_chunks.
+	_pending.clear()
+	_pending_set.clear()
+	var needed: Array[Vector2i] = []
+	for dz in range(-view_radius_chunks, view_radius_chunks + 1):
+		for dx in range(-view_radius_chunks, view_radius_chunks + 1):
+			var c := Vector2i(center.x + dx, center.y + dz)
+			if _chunks.has(c):
+				continue
+			if build_inner_sync and maxi(absi(dx), absi(dz)) <= 1:
+				var ch := _spawn_chunk(c)
+				ch.update_lod(focus_pos, view_radius_chunks, center)
+			else:
+				needed.append(c)
+
+	needed.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return a.distance_squared_to(center) < b.distance_squared_to(center)
 	)
-	parent.add_child(mmi)
-	for i in range(xforms.size()):
-		mmi.multimesh.set_instance_transform(i, xforms[i])
+	for c in needed:
+		_pending.append(c)
+		_pending_set[c] = true
 
 
-func _create_multimesh_group(
-	node_name: String, mesh: ArrayMesh, count: int, vis_end: float
-) -> MultiMeshInstance3D:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
-	mm.instance_count = count
-
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = node_name
-	mmi.multimesh = mm
-	mmi.visibility_range_end = vis_end
-	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	return mmi
+func _spawn_chunk(coord: Vector2i) -> WorldChunk:
+	var ch := WorldChunk.new()
+	_chunks_root.add_child(ch)
+	ch.build(coord, generator, _assets, _terrain_mat, _water_mat, _terrain_phys, _obstacle_phys)
+	_chunks[coord] = ch
+	return ch
 
 
-func _entry_to_transform(entry: Dictionary) -> Transform3D:
-	var p: Array = entry.get("pos", [0.0, 0.0, 0.0])
-	var sc := float(entry.get("scale", 1.0))
-	var rot_y := float(entry.get("rot_y", 0.0))
-	var basis := Basis(Vector3.UP, rot_y).scaled(Vector3(sc, sc, sc))
-	return Transform3D(basis, Vector3(float(p[0]), float(p[1]), float(p[2])))
+func _update_all_lods(focus_pos: Vector3) -> void:
+	var center := world_to_chunk(focus_pos)
+	for ch in _chunks.values():
+		(ch as WorldChunk).update_lod(focus_pos, view_radius_chunks, center)
 
 
-func _aligned_basis(up_vec: Vector3, yaw: float) -> Basis:
-	var fwd := Vector3(sin(yaw), 0.0, cos(yaw))
-	var right := fwd.cross(up_vec).normalized()
-	if right.length_squared() < 1e-5:
-		right = Vector3.RIGHT
-	var ortho_fwd := up_vec.cross(right).normalized()
-	return Basis(right, up_vec, ortho_fwd)
+func _get_focus_position() -> Vector3:
+	if _focus_node != null and is_instance_valid(_focus_node):
+		return _focus_node.global_position
+	var vp := get_viewport()
+	if vp != null:
+		var cam := vp.get_camera_3d()
+		if cam != null:
+			return cam.global_position
+	return Vector3.ZERO
+
+
+func _preload_shared_assets() -> void:
+	var tree_lods := {}
+	for sp in TREE_GLBS.keys():
+		var m := materials.load_styled_mesh(TREE_GLBS[sp], "tree")
+		tree_lods[sp] = PropLodBuilder.build_tree_lods(m)
+
+	var bush_lods := {}
+	for sp in BUSH_GLBS.keys():
+		var m := materials.load_styled_mesh(BUSH_GLBS[sp], "bush")
+		bush_lods[sp] = PropLodBuilder.build_bush_lods(m)
+
+	var rock_lods := {}
+	var rock_shapes := {}
+	for kind in ROCK_GLBS.keys():
+		var m := materials.load_styled_mesh(ROCK_GLBS[kind], "rock")
+		var lods := PropLodBuilder.build_rock_lods(m)
+		rock_lods[kind] = lods
+		rock_shapes[kind] = lods[1].create_convex_shape(true, true)
+
+	var grass_lods := {}
+	for kind in GRASS_GLBS.keys():
+		var m := materials.load_styled_mesh(GRASS_GLBS[kind], "grass")
+		grass_lods[kind] = GrassLodBuilder.build_lod_triplet(m)
+
+	_assets = {
+		"tree_lods": tree_lods,
+		"bush_lods": bush_lods,
+		"rock_lods": rock_lods,
+		"rock_shapes": rock_shapes,
+		"grass_lods": grass_lods,
+	}

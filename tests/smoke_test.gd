@@ -8,11 +8,12 @@ func _init() -> void:
 
 	var builder := main_node.get_node("OpenWorld") as OpenWorldBuilder
 	builder.build_world()
+	builder.flush_pending_chunks()
 
 	var all_ok := (
-		_verify_terrain(builder)
-		and _verify_multimesh_groups(builder)
-		and _verify_grass_road_exclusion(builder)
+		_verify_infinite_terrain(builder)
+		and _verify_streaming_window(builder)
+		and _verify_biome_and_road_gen(builder)
 	)
 	main_node.free()
 	if not all_ok:
@@ -34,7 +35,9 @@ func _boot_main_scene() -> Node3D:
 		_fail("Main scene root must be a Node3D")
 		return null
 
-	var required_nodes: Array[String] = ["WorldEnvironment", "SunLight", "OpenWorld", "Camera3D"]
+	var required_nodes: Array[String] = [
+		"WorldEnvironment", "SunLight", "OpenWorld", "Camera3D", "MiyuPlayer"
+	]
 	for node_name in required_nodes:
 		if not inst.has_node(node_name):
 			inst.free()
@@ -48,104 +51,70 @@ func _boot_main_scene() -> Node3D:
 	return inst as Node3D
 
 
-func _verify_terrain(builder: OpenWorldBuilder) -> bool:
-	var terrain_mi := builder.get_node_or_null("TerrainMesh") as MeshInstance3D
-	if terrain_mi == null or terrain_mi.mesh == null:
-		_fail("Missing TerrainMesh or its ArrayMesh")
+func _verify_infinite_terrain(builder: OpenWorldBuilder) -> bool:
+	var stats := builder.get_world_stats()
+	if int(stats["chunks"]) < 25:
+		_fail("Expected 5x5 = 25 streamed chunks, got %d" % int(stats["chunks"]))
+		return false
+	if int(stats["trees"]) < 55 or int(stats["rocks"]) < 30 or int(stats["grass"]) < 1500:
+		_fail("Unexpected infinite world prop counts: %s" % stats)
+		return false
+	if int(stats["water_chunks"]) < 4:
+		_fail("Expected ocean/river water chunks near spawn, got %d" % int(stats["water_chunks"]))
 		return false
 
-	var tri_count := int(terrain_mi.mesh.get_faces().size() / 3.0)
-	var mat := terrain_mi.mesh.surface_get_material(0) as ShaderMaterial
-	var col_shape := (
-		terrain_mi.get_node_or_null("TerrainStaticBody/TerrainCollision") as CollisionShape3D
-	)
-	if tri_count < 200000 or mat == null or mat.shader == null:
-		_fail("Invalid terrain triangle count (%d) or ShaderMaterial" % tri_count)
-		return false
-	if col_shape == null or not (col_shape.shape is ConcavePolygonShape3D):
-		_fail("Terrain trimesh collision shape missing")
-		return false
-
-	for sample_pt in [Vector2(0.0, 0.0), Vector2(-15.5, -37.5), Vector2(24.0, -64.0)]:
-		var h := builder.sample_height(sample_pt.x, sample_pt.y)
-		if h < 0.5 or h > 65.0:
-			_fail("Terrain sample_height out of expected range at %s: %f" % [sample_pt, h])
+	# Verify terrain continuity across far infinite coordinates & open ocean depth.
+	for pt in [Vector2(0.0, 0.0), Vector2(480.0, -320.0), Vector2(-1250.0, 940.0)]:
+		var h := builder.sample_height(pt.x, pt.y)
+		if h < 1.0 or h > 65.0:
+			_fail("Invalid height at %s: %f" % [pt, h])
 			return false
-
-	print("TERRAIN_VERIFIED: tris=", tri_count)
-	return true
-
-
-func _verify_multimesh_groups(builder: OpenWorldBuilder) -> bool:
-	var tree_total := _sum_multimesh_children(builder.get_node_or_null("Trees"))
-	var bush_total := _sum_multimesh_children(builder.get_node_or_null("Bushes"))
-	var rock_total := _sum_multimesh_children(builder.get_node_or_null("Rocks"))
-	var grass_total := _sum_multimesh_children(builder.get_node_or_null("Grass"))
-
-	if tree_total < 70 or bush_total < 200 or rock_total < 40 or grass_total < 12000:
-		_fail(
-			(
-				"Unexpected scatter counts: trees=%d bushes=%d rocks=%d grass=%d"
-				% [tree_total, bush_total, rock_total, grass_total]
-			)
-		)
-		return false
-
-	var trunk_body := builder.get_node_or_null("Trees/TreeTrunkColliders") as StaticBody3D
-	var wildrose := builder.get_node_or_null("Bushes/Bushes_wildrose") as MultiMeshInstance3D
-	if trunk_body == null or trunk_body.get_child_count() != tree_total:
-		_fail("TreeTrunkColliders count mismatch")
-		return false
-	if wildrose == null or wildrose.multimesh.mesh.get_surface_count() != 3:
-		_fail("Wildrose bush mesh must have 3 surfaces (bark, leaves, 3D blossoms)")
+	var max_depth := 0.0
+	for gz in range(-6, 7):
+		for gx in range(-6, 7):
+			max_depth = maxf(max_depth, builder.sample_water_depth(float(gx) * 32.0, float(gz) * 32.0))
+	if max_depth < 2.0:
+		_fail("Expected deep ocean water (>2m), got max_depth=%f" % max_depth)
 		return false
 
 	print(
-		(
-			"FOLIAGE_VERIFIED: trees=%d bushes=%d rocks=%d grass_tufts=%d"
-			% [tree_total, bush_total, rock_total, grass_total]
-		)
+		"INFINITE_TERRAIN_VERIFIED: chunks=%d water=%d max_depth=%.2fm trees=%d rocks=%d grass=%d"
+		% [
+			stats["chunks"], stats["water_chunks"], max_depth,
+			stats["trees"], stats["rocks"], stats["grass"]
+		]
 	)
 	return true
 
 
-func _verify_grass_road_exclusion(builder: OpenWorldBuilder) -> bool:
-	var positions := builder.grass_positions
-	var grass_total := _sum_multimesh_children(builder.get_node_or_null("Grass"))
-	if positions.size() != grass_total:
-		_fail(
-			"Grass position record (%d) != MultiMesh total (%d)" % [positions.size(), grass_total]
-		)
+func _verify_streaming_window(builder: OpenWorldBuilder) -> bool:
+	# Teleport far away (1.5 km) and verify new chunks stream cleanly while old chunks unload.
+	var far_pos := Vector3(1440.0, 10.0, -960.0)
+	builder.stream_around_sync(far_pos, 1)
+	builder.flush_pending_chunks()
+	var after_cnt := builder.get_active_chunk_count()
+	if after_cnt < 25 or after_cnt > 49:
+		_fail("Streaming chunk count out of bounded range after 1.5km jump: %d" % after_cnt)
 		return false
-
-	var step := maxi(1, int(positions.size() / 750.0))
-	var checked := 0
-	for i in range(0, positions.size(), step):
-		var pos := positions[i]
-		var splat := builder.sample_splat(pos.x, pos.z)
-		var ground_y := builder.sample_height(pos.x, pos.z)
-		if splat.g > 0.40 or absf((pos.y + 0.02) - ground_y) > 0.15:
-			_fail("Invalid grass placement at %s (dirt=%f)" % [pos, splat.g])
-			return false
-		checked += 1
-	print("GRASS_PLACEMENT_VERIFIED: sampled=%d (no tufts on trail, all grounded)" % checked)
+	print("INFINITE_STREAMING_OK: far_pos=%s active_chunks=%d" % [far_pos, after_cnt])
 	return true
 
 
-func _sum_multimesh_children(parent: Node) -> int:
-	if parent == null:
-		return 0
-	var total := 0
-	for child in parent.get_children():
-		if child is MultiMeshInstance3D:
-			var mmi := child as MultiMeshInstance3D
-			if mmi.multimesh == null or mmi.multimesh.mesh == null:
-				return -1
-			for s in range(mmi.multimesh.mesh.get_surface_count()):
-				if mmi.multimesh.mesh.surface_get_material(s) == null:
-					return -1
-			total += mmi.multimesh.instance_count
-	return total
+func _verify_biome_and_road_gen(builder: OpenWorldBuilder) -> bool:
+	var seen_biomes := {}
+	for gz in range(-6, 7):
+		for gx in range(-6, 7):
+			seen_biomes[builder.get_biome_name(float(gx) * 85.0, float(gz) * 85.0)] = true
+	if seen_biomes.size() < 3:
+		_fail("Expected all 3 biomes across infinite map, saw: %s" % [seen_biomes.keys()])
+		return false
+	var sp := builder.get_spawn_position()
+	var sp_splat := builder.sample_splat(sp.x, sp.z)
+	if sp_splat.g < 0.4:
+		_fail("Spawn should lie cleanly on sunlit dirt trail, dirt=%f" % sp_splat.g)
+		return false
+	print("BIOMES_AND_TRAIL_OK: biomes=%s spawn_dirt=%.2f" % [seen_biomes.keys(), sp_splat.g])
+	return true
 
 
 func _fail(msg: String) -> void:

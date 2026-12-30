@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kasumizawa Miyu — Animation & Rifle Preview</title>
+<style>
+  :root {
+    --bg-panel: #f7f8f6;
+    --bg-surface: rgba(247, 248, 246, 0.90);
+    --bg-hover: #eaeeeb;
+    --bg-active: #e0eaec;
+    --border: #d1d7d3;
+    --text: #1c2428;
+    --text-muted: #505e64;
+    --accent: #1f5f6b;
+    --accent-soft: rgba(31, 95, 107, 0.14);
+    --accent-text: #ffffff;
+    --once-dot: #b4692c;
+    --radius-sm: 4px;
+    --radius-md: 6px;
+    --font-ui: "Space Grotesk", "Bahnschrift", "Avenir Next", "DejaVu Sans", sans-serif;
+    --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, monospace;
+  }
+
+  body[data-theme="dark"] {
+    --bg-panel: #151a1f;
+    --bg-surface: rgba(21, 26, 31, 0.90);
+    --bg-hover: #212830;
+    --bg-active: #1b3137;
+    --border: #2c353d;
+    --text: #e8eef2;
+    --text-muted: #98a6af;
+    --accent: #3d98a8;
+    --accent-soft: rgba(61, 152, 168, 0.20);
+    --accent-text: #0d1418;
+    --once-dot: #e09a58;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    font-family: var(--font-ui);
+    color: var(--text);
+    background: var(--bg-panel);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .app {
+    display: flex;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Left 3D stage */
+  .stage-wrap {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+  }
+
+  #stage {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+
+  #stage canvas {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+    outline: none;
+  }
+
+  /* Top-left character readout */
+  .hud-title {
+    position: absolute;
+    top: 18px;
+    left: 20px;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-width: 240px;
+  }
+
+  .hud-name {
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.015em;
+  }
+
+  .hud-sub {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    line-height: 1.3;
+  }
+
+  .active-clip-card {
+    margin-top: 8px;
+    padding: 8px 11px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: fit-content;
+  }
+
+  .active-clip-title {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .active-clip-meta {
+    font-size: 11px;
+    font-family: var(--font-mono);
+    color: var(--accent);
+    line-height: 1.3;
+  }
+
+  .active-clip-desc {
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.35;
+  }
+
+  /* Top-right camera presets */
+  .cam-bar {
+    position: absolute;
+    top: 18px;
+    right: 18px;
+    display: flex;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 3px;
+    gap: 2px;
+  }
+
+  .cam-btn {
+    border: 0;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: var(--font-ui);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 5px 10px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+
+  .cam-btn:hover { background: var(--bg-hover); color: var(--text); }
+  .cam-btn.active { background: var(--accent); color: var(--accent-text); }
+
+  /* Bottom playback transport */
+  .transport {
+    position: absolute;
+    left: 20px;
+    bottom: 18px;
+    right: 262px;
+    max-width: 620px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+  }
+
+  .icon-btn {
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease;
+  }
+
+  .icon-btn:hover { background: var(--bg-hover); }
+  .icon-btn.primary {
+    background: var(--accent);
+    color: var(--accent-text);
+  }
+  .icon-btn.primary:hover { opacity: 0.92; }
+  .icon-btn[data-on="true"] {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .scrub-wrap {
+    flex: 1;
+    min-width: 118px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .scrub-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-muted);
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    height: 4px;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  .speed-group {
+    display: flex;
+    gap: 2px;
+    padding-left: 6px;
+    border-left: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .speed-btn {
+    border: 0;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 4px 6px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  .speed-btn:hover { background: var(--bg-hover); color: var(--text); }
+  .speed-btn.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+  /* Floating bottom-right Tweak panel */
+  .tweak-panel {
+    position: absolute;
+    right: 18px;
+    bottom: 18px;
+    width: 228px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+
+  .tweak-header {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    padding: 9px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--font-ui);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    letter-spacing: 0.01em;
+  }
+
+  .tweak-header:hover { background: var(--bg-hover); }
+  .tweak-chevron { transition: transform 150ms ease; }
+  .tweak-panel.collapsed .tweak-chevron { transform: rotate(180deg); }
+  .tweak-panel.collapsed .tweak-body { display: none; }
+
+  .tweak-body {
+    padding: 10px 12px 12px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+
+  .tweak-section {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .tweak-label-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 11px;
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+
+  .tweak-status {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--accent);
+  }
+
+  .seg-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+
+  .gun-btn, .bg-btn {
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: 11px;
+    padding: 4px 7px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .gun-btn:hover, .bg-btn:hover { background: var(--bg-hover); }
+  .gun-btn.active, .bg-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-text);
+  }
+
+  .check-row {
+    display: flex;
+    gap: 12px;
+    font-size: 12px;
+  }
+
+  .check-row label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+  }
+
+  select {
+    width: 100%;
+    padding: 5px 7px;
+    font-family: var(--font-ui);
+    font-size: 12px;
+    color: var(--text);
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+
+  details.offsets {
+    border-top: 1px solid var(--border);
+    padding-top: 8px;
+  }
+
+  details.offsets summary {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .offset-grid {
+    margin-top: 7px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .off-row {
+    display: grid;
+    grid-template-columns: 20px 1fr 40px;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-muted);
+  }
+
+  .reset-btn {
+    margin-top: 4px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: 11px;
+    padding: 4px 8px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+  .reset-btn:hover { background: var(--bg-hover); }
+
+  /* Right sidebar clip list */
+  .sidebar {
+    width: 296px;
+    flex-shrink: 0;
+    height: 100%;
+    background: var(--bg-panel);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .side-head {
+    padding: 14px 14px 10px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .side-title-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+
+  .side-title {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+  }
+
+  .side-count {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  #searchInput {
+    width: 100%;
+    padding: 7px 9px;
+    font-family: var(--font-ui);
+    font-size: 12px;
+    color: var(--text);
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    outline: none;
+  }
+
+  #searchInput:focus { border-color: var(--accent); }
+
+  .cat-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .cat-pill {
+    border: 0;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: var(--font-ui);
+    font-size: 11px;
+    font-weight: 500;
+    padding: 3px 7px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  .cat-pill:hover { background: var(--bg-hover); color: var(--text); }
+  .cat-pill.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+  .clip-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 6px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .clip-btn {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 9px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    text-align: left;
+    transition: background-color 120ms ease;
+  }
+
+  .clip-btn:hover { background: var(--bg-hover); }
+  .clip-btn.active { background: var(--bg-active); }
+
+  .clip-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .clip-dot.loop { background: var(--accent); }
+  .clip-dot.once { background: var(--once-dot); }
+
+  .clip-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .clip-name {
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .clip-btn.active .clip-name { font-weight: 600; color: var(--accent); }
+
+  .clip-cat {
+    font-size: 11px;
+    color: var(--text-muted);
+    line-height: 1.2;
+  }
+
+  .clip-dur {
+    flex-shrink: 0;
+    width: 40px;
+    text-align: right;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .side-foot {
+    padding: 10px 14px;
+    border-top: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--text-muted);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    line-height: 1.35;
+  }
+
+  .legend {
+    display: flex;
+    gap: 12px;
+    font-size: 11px;
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+
+  .kbd-line { font-family: var(--font-mono); font-size: 10px; }
+
+  /* Loading overlay */
+  #loading {
+    position: fixed;
+    inset: 0;
+    background: var(--bg-panel);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    z-index: 20;
+    transition: opacity 180ms ease;
+  }
+  #loading.hidden { opacity: 0; pointer-events: none; }
+  .loading-title { font-size: 16px; font-weight: 700; }
+  #loadingText { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); }
+
+  @media (max-width: 1180px) {
+    .tweak-panel {
+      bottom: 72px;
+    }
+    .transport {
+      right: 20px;
+      max-width: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body data-theme="light">
+<div id="loading">
+  <div class="loading-title">Kasumizawa Miyu — Animation Preview</div>
+  <div id="loadingText">Decoding embedded character &amp; rifle assets...</div>
+</div>
+
+<div class="app">
+  <div class="stage-wrap">
+    <div id="stage"></div>
+
+    <div class="hud-title">
+      <div class="hud-name">Kasumizawa Miyu</div>
+      <div class="hud-sub">Mesh2Motion CC0 · 165 bones</div>
+      <div class="active-clip-card">
+        <div class="active-clip-title" id="activeTitle">Loading...</div>
+        <div class="active-clip-meta" id="activeMeta">—</div>
+        <div class="active-clip-desc" id="activeDesc">Drag to orbit · Scroll to zoom</div>
+      </div>
+    </div>
+
+    <div class="cam-bar" role="group" aria-label="Camera presets">
+      <button class="cam-btn active" data-cam="3/4">3/4</button>
+      <button class="cam-btn" data-cam="front">Front</button>
+      <button class="cam-btn" data-cam="side">Side</button>
+      <button class="cam-btn" data-cam="back">Back</button>
+      <button class="cam-btn" data-cam="close">Close</button>
+    </div>
+
+    <div class="transport">
+      <button class="icon-btn" id="prevFrameBtn" title="Previous frame (Left arrow)" aria-label="Previous frame">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="5" width="3" height="14"/><polygon points="20,5 9,12 20,19"/></svg>
+      </button>
+      <button class="icon-btn primary" id="playBtn" data-playing="true" title="Play / Pause (Space)" aria-label="Play or pause">
+        <svg id="playIcon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+      </button>
+      <button class="icon-btn" id="nextFrameBtn" title="Next frame (Right arrow)" aria-label="Next frame">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="4,5 15,12 4,19"/><rect x="17" y="5" width="3" height="14"/></svg>
+      </button>
+      <button class="icon-btn" id="loopToggle" data-on="true" title="Toggle loop" aria-label="Toggle loop">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+      </button>
+
+      <div class="scrub-wrap">
+        <div class="scrub-meta">
+          <span id="timeReadout">0.00 / 0.00s</span>
+          <span id="frameReadout">F0</span>
+        </div>
+        <input id="scrub" type="range" min="0" max="1" step="0.001" value="0" aria-label="Timeline">
+      </div>
+
+      <div class="speed-group">
+        <button class="speed-btn" data-speed="0.25">0.25×</button>
+        <button class="speed-btn" data-speed="0.5">0.5×</button>
+        <button class="speed-btn active" data-speed="1">1×</button>
+        <button class="speed-btn" data-speed="1.5">1.5×</button>
+      </div>
+    </div>
+
+    <aside class="tweak-panel" id="tweakPanel">
+      <button class="tweak-header" id="tweakToggle" type="button">
+        <span>Rig &amp; Display</span>
+        <svg class="tweak-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+      <div class="tweak-body">
+        <div class="tweak-section">
+          <div class="tweak-label-row">
+            <span>Rifle Mount</span>
+            <span class="tweak-status" id="gunStatus">Auto</span>
+          </div>
+          <div class="seg-row">
+            <button class="gun-btn active" data-gun="auto">Auto</button>
+            <button class="gun-btn" data-gun="two">2-Hand</button>
+            <button class="gun-btn" data-gun="right">R-Hand</button>
+            <button class="gun-btn" data-gun="sling">Sling</button>
+            <button class="gun-btn" data-gun="hidden">Off</button>
+          </div>
+        </div>
+
+        <div class="tweak-section">
+          <div class="tweak-label-row"><span>Backdrop</span></div>
+          <div class="seg-row">
+            <button class="bg-btn active" data-bg="studio">Studio</button>
+            <button class="bg-btn" data-bg="meadow">Meadow</button>
+            <button class="bg-btn" data-bg="dark">Dark</button>
+          </div>
+        </div>
+
+        <div class="tweak-section">
+          <div class="tweak-label-row"><span>Overlays</span></div>
+          <div class="check-row">
+            <label><input type="checkbox" id="skelToggle"> Skeleton</label>
+            <label><input type="checkbox" id="gridToggle" checked> Grid</label>
+          </div>
+        </div>
+
+        <div class="tweak-section">
+          <div class="tweak-label-row"><span>Expression (28 keys)</span></div>
+          <select id="exprSelect" aria-label="Facial expression">
+            <option value="">Neutral (Default)</option>
+          </select>
+        </div>
+
+        <details class="offsets">
+          <summary>Fine-tune rifle offset</summary>
+          <div class="offset-grid">
+            <label class="off-row"><span>X</span><input id="off_x" type="range" min="-0.3" max="0.3" step="0.01" value="0"><span id="val_x">0.00m</span></label>
+            <label class="off-row"><span>Y</span><input id="off_y" type="range" min="-0.3" max="0.3" step="0.01" value="0"><span id="val_y">0.00m</span></label>
+            <label class="off-row"><span>Z</span><input id="off_z" type="range" min="-0.3" max="0.3" step="0.01" value="0"><span id="val_z">0.00m</span></label>
+            <label class="off-row"><span>RX</span><input id="off_rx" type="range" min="-90" max="90" step="1" value="0"><span id="val_rx">0°</span></label>
+            <label class="off-row"><span>RY</span><input id="off_ry" type="range" min="-90" max="90" step="1" value="0"><span id="val_ry">0°</span></label>
+            <label class="off-row"><span>RZ</span><input id="off_rz" type="range" min="-90" max="90" step="1" value="0"><span id="val_rz">0°</span></label>
+            <button class="reset-btn" id="resetOffsetBtn" type="button">Reset offset</button>
+          </div>
+        </details>
+      </div>
+    </aside>
+  </div>
+
+  <aside class="sidebar">
+    <div class="side-head">
+      <div class="side-title-row">
+        <div class="side-title">Animations</div>
+        <div class="side-count">38 clips · CC0</div>
+      </div>
+      <input id="searchInput" type="search" placeholder="Filter animations (walk, sneak, rifle...)" autocomplete="off">
+      <div class="cat-bar" id="catBar"></div>
+    </div>
+
+    <div class="clip-list" id="clipList"></div>
+
+    <div class="side-foot">
+      <div class="legend">
+        <span><span class="clip-dot loop"></span> Loop</span>
+        <span><span class="clip-dot once"></span> One-shot</span>
+      </div>
+      <div class="kbd-line">Space play · ↑↓ clip · 1–5 cam · R gun</div>
+    </div>
+  </aside>
+</div>
+
+<script>
+window.__MIYU_GLB_B64__ = "__MIYU_B64__";
+window.__RIFLE_GLB_B64__ = "__RIFLE_B64__";
+</script>
+<script>__VIEWER_JS__</script>
+</body>
+</html>
