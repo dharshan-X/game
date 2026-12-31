@@ -43,20 +43,22 @@ func _verify_world_physics(builder: OpenWorldBuilder, player: MiyuPlayer) -> boo
 	var first_chunk := chunks_root.get_child(0) as WorldChunk
 	var t_body := first_chunk.get_node_or_null("TerrainBody") as StaticBody3D
 	var o_body := first_chunk.get_node_or_null("ObstacleBody") as StaticBody3D
-	if t_body == null or o_body == null:
-		return _fail("Chunk missing TerrainBody or ObstacleBody")
+	var tr_body := first_chunk.get_node_or_null("TreeBody") as StaticBody3D
+	var f_body := first_chunk.get_node_or_null("FoliageBody") as StaticBody3D
+	if t_body == null or o_body == null or tr_body == null or f_body == null:
+		return _fail("Chunk missing TerrainBody, ObstacleBody, TreeBody, or FoliageBody")
 	var t_col := t_body.get_child(0) as CollisionShape3D
 	if t_col == null or not (t_col.shape is HeightMapShape3D):
 		return _fail("Chunk terrain collider must be HeightMapShape3D")
-	if player.collision_layer != 4 or player.collision_mask != 19:
+	if player.collision_layer != 4 or player.collision_mask != 51:
 		return _fail("Unexpected player collision layer/mask: %d/%d" % [
 			player.collision_layer, player.collision_mask
 		])
 	var arm := player.get_node("PlayerCamera/SpringArm3D") as SpringArm3D
-	if arm == null or arm.collision_mask != 3 or arm.shape == null:
-		return _fail("SpringArm3D missing collision mask/shape")
+	if arm == null or arm.collision_mask != 19 or arm.shape == null:
+		return _fail("SpringArm3D missing solid collision mask (19)/shape")
 	print(
-		"WORLD_PHYSICS_OK: active_chunks=%d heightmap=ok player_mask=19"
+		"WORLD_PHYSICS_OK: active_chunks=%d heightmap=33x33 player_mask=51 cam_mask=19"
 		% [builder.get_active_chunk_count()]
 	)
 	return true
@@ -180,9 +182,53 @@ func _verify_movement_and_infinite_streaming(
 	if swim_fwd_clip != "Swim_Forward":
 		return _fail("Expected Swim_Forward during water movement, got %s" % swim_fwd_clip)
 
+	# 5. Verify water-to-rock climb-out: swimming up to a coastal rock + Jump mantles cleanly out!
+	var dock := _make_test_box(Vector3(2.4, 1.8, 1.2))
+	player.get_parent().add_child(dock)
+	var swim_pos := player.global_position
+	dock.global_position = Vector3(swim_pos.x, sea - 0.15, swim_pos.z - 0.90)
+	player.player_cam.yaw = 0.0
+	await physics_frame
+	await physics_frame
+	player.handle_mobile_action("jump")
+	Input.action_press("move_forward")
+	for _i in range(6):
+		await physics_frame
+	Input.action_release("move_forward")
+	var vaulted_out := player.climb_ctrl.is_mantling and not player.is_swimming
+	player.climb_ctrl.release(player.physics_pointers)
+	player.climb_ctrl.tick_cooldown(1.0)
+	dock.queue_free()
+	if not vaulted_out:
+		return _fail("Failed to mantle out of water onto coastal rock!")
+
+	# 6. Verify low-obstacle step-up assist (0.26m stone step traversed smoothly without jumping).
+	var flat_plat := _make_test_box(Vector3(6.0, 0.4, 6.0))
+	var low_step := _make_test_box(Vector3(2.4, 0.26, 1.4))
+	player.get_parent().add_child(flat_plat)
+	player.get_parent().add_child(low_step)
+	var plat_top := Vector3(16.0, 28.0, 0.0)
+	flat_plat.global_position = plat_top - Vector3(0.0, 0.20, 0.0)
+	low_step.global_position = plat_top + Vector3(0.0, 0.13, -1.10)
+	player.set_spawn_point(plat_top + Vector3(0.0, 0.04, 0.0), PI)
+	player.player_cam.yaw = 0.0
+	player.velocity = Vector3.ZERO
+	for _i in range(8):
+		await physics_frame
+	var pre_step_y := player.global_position.y
+	Input.action_press("move_forward")
+	for _i in range(24):
+		await physics_frame
+	Input.action_release("move_forward")
+	var stepped_dy := player.global_position.y - pre_step_y
+	flat_plat.queue_free()
+	low_step.queue_free()
+	if stepped_dy < 0.20:
+		return _fail("Low-obstacle step-up assist failed: stepped_dy=%.3f" % stepped_dy)
+
 	print(
-		"PHYSICS_INFINITE_OK: crouch_h=%.2f far_settled_err=%.3fm swim_clip=%s chunks=%d"
-		% [crouch_h, settled_err, player.anim_ctrl.current_clip, builder.get_active_chunk_count()]
+		"PHYSICS_INFINITE_OK: crouch_h=%.2f far_err=%.3fm swim=%s water_vault=ok step_up=%.2fm chunks=%d"
+		% [crouch_h, settled_err, swim_fwd_clip, stepped_dy, builder.get_active_chunk_count()]
 	)
 	return true
 

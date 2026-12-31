@@ -29,6 +29,7 @@ func _ready() -> void:
 		camera.apply_preset(0)
 
 	var spawn := world_builder.get_spawn_position()
+	player.world_builder = world_builder
 	player.sea_level = world_builder.get_sea_level()
 	player.set_spawn_point(spawn, PI)
 	world_builder.set_focus_node(player)

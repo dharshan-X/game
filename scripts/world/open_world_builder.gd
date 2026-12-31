@@ -143,6 +143,13 @@ func get_biome_name(wx: float, wz: float) -> String:
 	return generator.get_biome_name(wx, wz) if generator != null else "Sunlit Meadow"
 
 
+func is_in_dense_foliage(world_pos: Vector3) -> bool:
+	var coord := world_to_chunk(world_pos)
+	if not _chunks.has(coord):
+		return false
+	return (_chunks[coord] as WorldChunk).overlaps_bush_canopy(world_pos)
+
+
 func get_active_chunk_count() -> int:
 	return _chunks.size()
 
@@ -290,14 +297,18 @@ func _get_focus_position() -> Vector3:
 
 func _preload_shared_assets() -> void:
 	var tree_lods := {}
+	var tree_shapes := {}
 	for sp in TREE_GLBS.keys():
 		var m := materials.load_styled_mesh(TREE_GLBS[sp], "tree")
 		tree_lods[sp] = PropLodBuilder.build_tree_lods(m)
+		tree_shapes[sp] = PropColliderBuilder.build_tree_collider(m, String(sp))
 
 	var bush_lods := {}
+	var bush_shapes := {}
 	for sp in BUSH_GLBS.keys():
 		var m := materials.load_styled_mesh(BUSH_GLBS[sp], "bush")
 		bush_lods[sp] = PropLodBuilder.build_bush_lods(m)
+		bush_shapes[sp] = PropColliderBuilder.build_bush_core_collider(String(sp))
 
 	var rock_lods := {}
 	var rock_shapes := {}
@@ -305,7 +316,7 @@ func _preload_shared_assets() -> void:
 		var m := materials.load_styled_mesh(ROCK_GLBS[kind], "rock")
 		var lods := PropLodBuilder.build_rock_lods(m)
 		rock_lods[kind] = lods
-		rock_shapes[kind] = lods[1].create_convex_shape(true, true)
+		rock_shapes[kind] = PropColliderBuilder.build_rock_collider(lods[0])
 
 	var grass_lods := {}
 	for kind in GRASS_GLBS.keys():
@@ -314,7 +325,9 @@ func _preload_shared_assets() -> void:
 
 	_assets = {
 		"tree_lods": tree_lods,
+		"tree_shapes": tree_shapes,
 		"bush_lods": bush_lods,
+		"bush_shapes": bush_shapes,
 		"rock_lods": rock_lods,
 		"rock_shapes": rock_shapes,
 		"grass_lods": grass_lods,

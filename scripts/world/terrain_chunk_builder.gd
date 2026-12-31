@@ -13,8 +13,8 @@ static func build_terrain_lods(
 	var oz := float(cz) * WorldGenerator.CHUNK_SIZE
 	var size := WorldGenerator.CHUNK_SIZE
 
-	# Sample 25x25 grid once and reuse for LOD0 (24), LOD1 (12), LOD2 (6), and HeightMapShape3D.
-	const N := 24
+	# Sample 33x33 grid (1.5m step) once and reuse for LOD0 (32), LOD1 (16), LOD2 (8), & HeightMapShape3D.
+	const N := 32
 	const SIDE := N + 1
 	var step := size / float(N)
 	var heights := PackedFloat32Array()

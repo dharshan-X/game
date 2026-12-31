@@ -19,6 +19,10 @@ static func build_rock_lods(src: ArrayMesh) -> Array[ArrayMesh]:
 	]
 
 
+static func build_rock_collider_mesh(src: ArrayMesh, cell: float = 0.18) -> ArrayMesh:
+	return _cluster_mesh(src, cell)
+
+
 static func build_bush_lods(src: ArrayMesh) -> Array[ArrayMesh]:
 	return [
 		_build_card_mesh(src, 3, 2, 1.15),

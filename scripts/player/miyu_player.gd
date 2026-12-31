@@ -22,8 +22,13 @@ const SWIM_ENTER_DEPTH := 0.90
 const SWIM_EXIT_DEPTH := 0.62
 const MAX_AMMO := 5
 
+const COLLISION_MASK_SOLID := 1 | 2 | 16
+const COLLISION_MASK_PLAYER := 1 | 2 | 16 | 32
+
+var world_builder: OpenWorldBuilder
 var spawn_point: Vector3 = Vector3.ZERO
 var sea_level: float = WorldGenerator.SEA_LEVEL
+var wave_surface_y: float = WorldGenerator.SEA_LEVEL
 var rifle_drawn: bool = false
 var is_crouching: bool = false
 var is_kneeling: bool = false
@@ -59,19 +64,26 @@ var _combat_timer: float = 0.0
 
 var _action_lock: String = ""
 var _action_timer: float = 0.0
+var _action_total: float = 0.0
 var _dodge_dir: Vector3 = Vector3.ZERO
 var _fire_spread: float = 0.0
 var _ripple_timer: float = 0.0
+var _water_time: float = 0.0
+var _air_anim_grace: float = 0.0
+var _mobile_jump_held: bool = false
 var _was_in_water: bool = false
+var _just_entered_swim: bool = false
 
 
 func _ready() -> void:
 	collision_layer = 4
-	collision_mask = 1 | 2 | 16
+	collision_mask = COLLISION_MASK_PLAYER
 	floor_max_angle = deg_to_rad(46.0)
-	floor_snap_length = 0.35
+	floor_snap_length = 0.42
+	floor_constant_speed = true
+	floor_block_on_wall = true
 	safe_margin = 0.02
-	wall_min_slide_angle = deg_to_rad(15.0)
+	wall_min_slide_angle = deg_to_rad(14.0)
 
 	_capsule = CapsuleShape3D.new()
 	_capsule.radius = CAPSULE_RADIUS
@@ -109,7 +121,8 @@ func handle_mobile_action(action_name: String) -> void:
 			if is_dead:
 				_revive()
 			else:
-				_jump_buf_timer = 0.14
+				_jump_buf_timer = 0.15
+				_mobile_jump_held = true
 				is_kneeling = false
 		"crouch":
 			if climb_ctrl.is_climbing:
@@ -236,13 +249,18 @@ func _physics_process(delta: float) -> void:
 		player_cam.update_follow(global_position, delta)
 		return
 
+	_water_time += delta
 	_fire_spread = maxf(0.0, _fire_spread - delta * 2.2)
 	_combat_timer = maxf(0.0, _combat_timer - delta)
 	_jump_buf_timer = maxf(0.0, _jump_buf_timer - delta)
+	if _jump_buf_timer <= 0.0 and velocity.y <= 0.0:
+		_mobile_jump_held = false
 	if is_on_floor():
-		_coyote_timer = 0.12
+		_coyote_timer = 0.13
+		_air_anim_grace = 0.09
 	else:
 		_coyote_timer = maxf(0.0, _coyote_timer - delta)
+		_air_anim_grace = maxf(0.0, _air_anim_grace - delta)
 		_air_vy_min = minf(_air_vy_min, velocity.y)
 
 	_update_capsule_height(delta)
@@ -276,31 +294,39 @@ func _physics_process(delta: float) -> void:
 	var sprinting_now := (
 		(Input.is_action_pressed("sprint") or mobile_sprint) and move_dir.length_squared() > 0.05
 	)
-	if not is_dead and not is_swimming and not climb_ctrl.is_climbing:
+	if not is_dead and not climb_ctrl.is_climbing:
 		var jump_grab := _jump_buf_timer > 0.0
-		# Engage tall cliffs on wall push, jump, or mid-air; short boulders only mantle on jump press.
-		var can_grab := not is_on_floor() or is_on_wall() or jump_grab
+		# Allow climbing tall cliffs on wall push/jump/air, AND allow vaulting out of water onto rocks/banks on Jump!
+		var can_grab := (jump_grab if is_swimming else (not is_on_floor() or is_on_wall() or jump_grab))
 		if (move_dir.length_squared() > 0.08 or jump_grab) and can_grab:
-			if climb_ctrl.try_engage(self, physics_pointers, move_dir, _facing_yaw, jump_grab):
+			var from_water := is_swimming or water_submersion > 0.45
+			if climb_ctrl.try_engage(self, physics_pointers, move_dir, _facing_yaw, jump_grab, from_water):
+				if is_swimming:
+					_spawn_water_ripple(global_position, 1.30)
+				is_swimming = false
+				is_wading = false
 				is_crouching = false
 				is_kneeling = false
 				_action_lock = ""
 				_jump_buf_timer = 0.0
-		elif physics_debug != null and physics_debug.visible:
+		elif not is_swimming and physics_debug != null and physics_debug.visible:
 			var probe_d := Vector3(sin(_facing_yaw), 0.0, cos(_facing_yaw))
 			physics_pointers.probe_wall_sensors(
 				self, probe_d, MiyuClimbController.GRAB_REACH, MiyuClimbController.HEAD_GRAB_REACH
 			)
 
 	if climb_ctrl.is_climbing and not is_dead:
+		floor_snap_length = 0.0
 		if _jump_buf_timer > 0.0:
 			_jump_buf_timer = 0.0
-			var kick := climb_ctrl.jump_off(self, physics_pointers)
+			var kick := climb_ctrl.jump_off(self, physics_pointers, input_vec)
 			if kick.length_squared() > 0.1:
 				velocity = kick
+				_facing_yaw = atan2(kick.x, kick.z)
 				_action_lock = "Jump_Start"
-				_action_timer = 0.36
-				anim_ctrl.restart_clip("Jump_Start", 0.06)
+				_action_timer = 0.34
+				_action_total = 0.34
+				anim_ctrl.restart_clip("Jump_Start", 0.06, 1.55, 0.14)
 		if climb_ctrl.is_climbing:
 			var c_res := climb_ctrl.step_climb(
 				self, physics_pointers, input_vec, sprinting_now, delta
@@ -315,14 +341,20 @@ func _physics_process(delta: float) -> void:
 			velocity.z = lerpf(velocity.z, 0.0, 1.0 - exp(-8.0 * delta))
 
 		if is_swimming:
-			var spd_swim := Vector2(velocity.x, velocity.z).length()
-			# Prone swim skims the water surface while idle treads chin-high, both safely above SWIM_EXIT_DEPTH.
-			var target_y := sea_level - (0.86 if spd_swim > 0.35 else 1.08)
-			var buoy := (target_y - global_position.y) * 8.5
-			velocity.y = lerpf(velocity.y, clampf(buoy, -3.2, 3.8), 1.0 - exp(-7.0 * delta))
-		elif not is_on_floor():
-			velocity.y -= GRAVITY * delta
+			floor_snap_length = 0.0
+			var splashed := MiyuMotionPhysics.step_swim_buoyancy(
+				self, wave_surface_y, _just_entered_swim, delta
+			)
+			_just_entered_swim = false
+			if splashed:
+				_spawn_water_ripple(global_position, 1.85)
+		else:
+			floor_snap_length = 0.0 if velocity.y > 0.2 else 0.46
+			var jump_held := Input.is_action_pressed("jump") or _mobile_jump_held
+			MiyuMotionPhysics.step_vertical_gravity(self, jump_held, water_submersion, delta)
 		move_and_slide()
+		if not is_dead and not is_swimming and not _action_lock.begins_with("Dodge"):
+			MiyuMotionPhysics.try_step_up(self, move_dir, CAPSULE_RADIUS, delta)
 
 	if global_position.y < -10.0:
 		set_spawn_point(spawn_point, _facing_yaw)
@@ -376,8 +408,11 @@ func _apply_movement(
 	delta: float, input_vec: Vector2, move_dir: Vector3, is_aiming: bool
 ) -> void:
 	if _action_lock.begins_with("Dodge"):
-		velocity.x = _dodge_dir.x * DODGE_SPEED
-		velocity.z = _dodge_dir.z * DODGE_SPEED
+		var d_vel := MiyuMotionPhysics.compute_dodge_velocity(
+			self, _dodge_dir, _action_timer, _action_total, DODGE_SPEED
+		)
+		velocity.x = d_vel.x
+		velocity.z = d_vel.z
 		return
 	if _action_lock in ["Hit_Chest"]:
 		velocity.x = lerpf(velocity.x, 0.0, 1.0 - exp(-9.0 * delta))
@@ -387,15 +422,17 @@ func _apply_movement(
 	if _jump_buf_timer > 0.0 and (_coyote_timer > 0.0 or is_swimming):
 		_jump_buf_timer = 0.0
 		_coyote_timer = 0.0
+		_air_anim_grace = 0.0
 		if is_crouching and _can_stand_up():
 			is_crouching = false
-		velocity.y = JUMP_VELOCITY * (0.82 if is_swimming else 1.0)
+		velocity.y = JUMP_VELOCITY * (0.84 if is_swimming else 1.0)
 		if is_swimming:
 			_spawn_water_ripple(global_position, 1.45)
 		var spd_xz := Vector2(velocity.x, velocity.z).length()
 		var jclip := "Jump_Running" if spd_xz > SPEED_JOG else "Jump_Start"
 		_action_lock = jclip
 		_action_timer = 0.34 if jclip == "Jump_Start" else 0.42
+		_action_total = _action_timer
 		if jclip == "Jump_Start":
 			# Skip initial ground-crouch anticipation so Miyu springs upward immediately.
 			anim_ctrl.restart_clip(jclip, 0.06, 1.55, 0.14)
@@ -426,20 +463,29 @@ func _apply_movement(
 		target_speed = SPEED_SPRINT
 	elif input_vec.length() > 0.1 and absf(input_vec.x) > 0.6 and absf(input_vec.y) < 0.25:
 		target_speed = SPEED_JOG
-	if is_wading and not is_swimming:
-		target_speed *= 0.80
 
-	var target_vel := move_dir * target_speed
-	var accel := 12.0 if is_on_floor() else 4.0
-	velocity.x = lerpf(velocity.x, target_vel.x, 1.0 - exp(-accel * delta))
-	velocity.z = lerpf(velocity.z, target_vel.z, 1.0 - exp(-accel * delta))
+	var in_foliage := (
+		world_builder != null and is_on_floor() and world_builder.is_in_dense_foliage(global_position)
+	)
+	MiyuMotionPhysics.step_horizontal_velocity(
+		self,
+		move_dir,
+		target_speed,
+		input_vec.length(),
+		is_swimming,
+		water_submersion,
+		SWIM_ENTER_DEPTH,
+		in_foliage,
+		delta
+	)
 
 	if is_aiming or _action_lock in ["Rifle_Fire", "Rifle_Reload"]:
 		var aim_yaw := atan2(player_cam.get_forward_xz().x, player_cam.get_forward_xz().z)
 		_facing_yaw = lerp_angle(_facing_yaw, aim_yaw, 1.0 - exp(-16.0 * delta))
 	elif move_dir.length_squared() > 0.04:
 		var target_yaw := atan2(move_dir.x, move_dir.z)
-		_facing_yaw = lerp_angle(_facing_yaw, target_yaw, 1.0 - exp(-12.0 * delta))
+		var turn_rate := 8.5 if is_swimming else 13.5
+		_facing_yaw = lerp_angle(_facing_yaw, target_yaw, 1.0 - exp(-turn_rate * delta))
 	model_pivot.rotation.y = _facing_yaw
 
 
@@ -471,7 +517,7 @@ func _update_animation(
 			clip = "Swim_Fast"
 		else:
 			clip = "Swim_Forward"
-	elif not is_on_floor():
+	elif not is_on_floor() and _air_anim_grace <= 0.0:
 		clip = "Jump_Air"
 	elif is_kneeling:
 		clip = "Kneel"
@@ -522,6 +568,8 @@ func _update_animation(
 		play_spd = 2.0
 	elif clip == "Jump_Start":
 		play_spd = 1.55
+	else:
+		play_spd = MiyuMotionPhysics.compute_locomotion_anim_speed(clip, speed_xz)
 	anim_ctrl.play_clip(clip, 0.14 if not _action_lock.begins_with("Dodge") else 0.08, play_spd)
 
 	if clip == "Hit_Chest":
@@ -581,6 +629,8 @@ func _try_dodge() -> void:
 	if not is_on_floor() or _action_lock.begins_with("Dodge"):
 		return
 	var iv := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if iv.length_squared() < mobile_move_vec.length_squared():
+		iv = mobile_move_vec
 	var fwd := player_cam.get_forward_xz()
 	var right := player_cam.get_right_xz()
 	var clip := "Dodge_Roll"
@@ -599,9 +649,11 @@ func _try_dodge() -> void:
 	_action_lock = clip
 	if clip == "Dodge_Roll":
 		_action_timer = 0.86
+		_action_total = 0.86
 		anim_ctrl.restart_clip(clip, 0.06, 2.0)
 	else:
 		_action_timer = 0.55
+		_action_total = 0.55
 		anim_ctrl.restart_clip(clip, 0.06, 1.15)
 
 
@@ -632,10 +684,18 @@ func _revive() -> void:
 
 
 func _update_capsule_height(delta: float) -> void:
-	var target_h := CROUCH_HEIGHT if (is_crouching or is_kneeling) else STAND_HEIGHT
-	if absf(_capsule.height - target_h) > 0.005:
-		_capsule.height = lerpf(_capsule.height, target_h, 1.0 - exp(-12.0 * delta))
-		col_shape.position.y = _capsule.height * 0.5
+	# Raise & slim collision capsule onto upper torso while climbing so lower boulder bulges
+	# never wedge Miyu's chest and hands away from sloped rock faces (legs use MiyuClimbIK).
+	var climbing_wall := climb_ctrl.is_climbing and not climb_ctrl.is_mantling
+	var target_r := 0.17 if climbing_wall else CAPSULE_RADIUS
+	var target_h := 0.72 if climbing_wall else (CROUCH_HEIGHT if (is_crouching or is_kneeling) else STAND_HEIGHT)
+	var target_cy := 0.96 if climbing_wall else (target_h * 0.5)
+	var sm := 1.0 - exp(-16.0 * delta)
+	if absf(_capsule.radius - target_r) > 0.002:
+		_capsule.radius = lerpf(_capsule.radius, target_r, sm)
+	if absf(_capsule.height - target_h) > 0.003 or absf(col_shape.position.y - target_cy) > 0.003:
+		_capsule.height = lerpf(_capsule.height, target_h, sm)
+		col_shape.position.y = lerpf(col_shape.position.y, target_cy, sm)
 
 
 func _can_stand_up() -> bool:
@@ -646,7 +706,7 @@ func _can_stand_up() -> bool:
 	test.height = STAND_HEIGHT
 	q.shape = test
 	q.transform = Transform3D(Basis.IDENTITY, global_position + Vector3(0.0, STAND_HEIGHT * 0.5, 0.0))
-	q.collision_mask = 1 | 2
+	q.collision_mask = COLLISION_MASK_SOLID
 	q.exclude = [get_rid()]
 	return space.intersect_shape(q, 1).is_empty()
 
@@ -657,7 +717,7 @@ func _cast_bullet_impact() -> void:
 		return
 	var origin := cam.global_position
 	var end := origin + (-cam.global_transform.basis.z) * 140.0
-	var q := PhysicsRayQueryParameters3D.create(origin, end, 1 | 2, [get_rid()])
+	var q := PhysicsRayQueryParameters3D.create(origin, end, COLLISION_MASK_SOLID, [get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if hit.is_empty():
 		return
@@ -681,7 +741,16 @@ func _cast_bullet_impact() -> void:
 
 
 func _update_water_state(delta: float) -> void:
-	water_submersion = maxf(0.0, sea_level - global_position.y)
+	var floor_y := (
+		world_builder.sample_height(global_position.x, global_position.z)
+		if world_builder != null
+		else (global_position.y - 2.0)
+	)
+	wave_surface_y = MiyuMotionPhysics.sample_wave_surface_y(
+		global_position, sea_level, floor_y, _water_time
+	)
+	water_submersion = maxf(0.0, wave_surface_y - global_position.y)
+	var prev_swim := is_swimming
 	if is_dead:
 		is_swimming = false
 	elif is_swimming:
@@ -692,9 +761,10 @@ func _update_water_state(delta: float) -> void:
 			is_swimming = false
 	elif water_submersion >= SWIM_ENTER_DEPTH:
 		is_swimming = true
+	_just_entered_swim = is_swimming and not prev_swim
 	is_wading = water_submersion > 0.08 and not is_swimming
 	var in_water := water_submersion > 0.08
-	physics_pointers.set_water_pointer(global_position, sea_level, in_water)
+	physics_pointers.set_water_pointer(global_position, wave_surface_y, in_water)
 	if in_water and not _was_in_water:
 		_spawn_water_ripple(global_position, 1.35)
 	_was_in_water = in_water
@@ -725,7 +795,7 @@ func _spawn_water_ripple(world_pos: Vector3, scale_mult: float) -> void:
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ring.top_level = true
 	get_parent().add_child(ring)
-	ring.global_position = Vector3(world_pos.x, sea_level + 0.04, world_pos.z)
+	ring.global_position = Vector3(world_pos.x, wave_surface_y + 0.04, world_pos.z)
 	ring.scale = Vector3(0.45, 0.15, 0.45) * scale_mult
 	var tw := ring.create_tween()
 	tw.set_parallel(true)

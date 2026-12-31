@@ -20,7 +20,6 @@ window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
-window/handheld/orientation=0
 
 [input]
 
@@ -535,6 +534,7 @@ outline_toggle={
 3d_physics/layer_3="player"
 3d_physics/layer_4="interactables"
 3d_physics/layer_5="world_trees"
+3d_physics/layer_6="world_foliage"
 
 [rendering]
 

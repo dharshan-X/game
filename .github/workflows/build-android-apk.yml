@@ -73,6 +73,12 @@ jobs:
           mv ~/.cache/godot-ci/tpl_extract/templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
           rm -rf ~/.cache/godot-ci/templates.tpz ~/.cache/godot-ci/tpl_extract
 
+      - name: Cache persistent Android debug keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: godot-android-debug-keystore-v1
+
       - name: Configure Godot Android SDK & signing keystore
         env:
           BUILD_TYPE: ${{ inputs.build_type || 'debug' }}
@@ -81,11 +87,13 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           mkdir -p ~/.android ~/.config/godot dist
-          keytool -genkeypair -v \
-            -keystore ~/.android/debug.keystore \
-            -storepass android -alias androiddebugkey -keypass android \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore ~/.android/debug.keystore \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
 
           cat > ~/.config/godot/editor_settings-${GODOT_VERSION}.tres <<EOF
           [gd_resource type="EditorSettings" format=3]

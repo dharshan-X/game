@@ -27,8 +27,8 @@ var _land_dip: float = 0.0
 func _ready() -> void:
 	top_level = true
 	spring_arm.spring_length = normal_distance
-	spring_arm.collision_mask = 1 | 2
-	spring_arm.margin = 0.25
+	spring_arm.collision_mask = 1 | 2 | 16
+	spring_arm.margin = 0.22
 	var shape := SphereShape3D.new()
 	shape.radius = 0.18
 	spring_arm.shape = shape
